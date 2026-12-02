@@ -1,11 +1,11 @@
-# Fixes register
+﻿# Fixes register
 Status of every fix made before the 2026-11-28 clean rebase. Old commits exist only in `D:\projects\xray-monolith-mcp\perf-baseline\old-fixes-2026-11-28.bundle` (also `refs/keep/*` here): `git fetch <bundle> refs/keep/old-dev-mt-mcp-backup:tmp`, then cherry-pick the hash. "clean" / "conflict" = how the old commit applied to dev-mt-mcp 80e2589d1. After a fix is re-applied or goes upstream, update its line.
 
 ## In upstream (nothing to do)
 - RN1 MT rain dupe (#887), LD1 bump wait (#888), X1-X4 XML load (#889), C1 C2 C5 PS1 PS2 crash fixes (#890), ST4 LuaJIT GC udata walk (#892; our extra GC prefetch dd4c52261 may not be in it), ST2 CActor_OnChangedSlot actor only (#893), S1f animation cycle-name index (#903 dev, not in dev-mt yet: applied locally as cbaf7bf73 here, 1572a5895 in dev-mt-trace; identical code), G1 3DSS ADS texture pin (#899/#900, supersedes SH1), AX1 axr_main callback sort + lazy reorder (#901), leg IK root callback.
 
 ## Upstream PR open
-- A-Life scheduled_time_limit (#856 dev / #857 dev-mt): not applied locally.
+- A-Life scheduled_time_limit (#856 dev / #857 dev-mt): merged upstream; enabled on all installs via perfmod (see gamma.md).
 
 ## Kept inside the MCP commit (must stay)
 - log.cpp empty logger-queue pop guard; r__screenshot.cpp + R4 DoAsyncScreenshot fix; xr_ioc_cmd.h null-tokens guard.

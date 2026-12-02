@@ -9,6 +9,7 @@ Per-fix status and commits: `fixes.md`. Open ideas from the last profiling run: 
 - `performancetest` starts with the tutorial_sleep sequencer active: `game.stop_tutorial()` after load.
 - Load timing: `game_launch(keep_shader_cache=true)`, discard run 0 (cold cache), phases from main-thread markers anchored to the `Game started:` log line. MCP deletes the shader cache every launch by default (GAMMA menu 22.5 s warm vs 25.5 s cold).
 - Baselines (11-21/25, for scale only): plain ~270 fps / 3.7 ms, GAMMA ~130 fps / 7.7 ms; GAMMA start -> menu ~30 s (FS init 15 s = usvfs), new game ~34 s, save load ~19 s; plain 4.8 / 10.1 / 5.7 s.
+- Bar baseline 12-02 (rebuild, no local perf fixes): plain 229 fps idle / 4.4 ms, GAMMA perf_rostok 141 fps / 7.1 ms (main Lua 1.4, GC 1.8 ms), 0 frames >33 ms in either; GAMMA NPC spawn hitch 69 ms (Lua 45). Data `perf-baseline/bar-2026-12-02/summary.md`.
 
 ## Tooling
 - CPU sampling without admin: `VSDiagnostics.exe start <id> /attach:<pid> /loadConfig:AgentConfigs\CpuUsageHigh.json` ... `stop <id> /output:x.diagsession` (VS Team Tools\DiagnosticsHub\Collector); the .diagsession is a zip with an .etl; `xperf -i x.etl -o dump.txt -symbols -a dumper -stacktimeshifting` with `_NT_SYMBOL_PATH` = exe folder. Dumps ~15 MB/s: delete after. CpuUsageLow (100 Hz) is too coarse for spikes.

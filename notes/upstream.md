@@ -1,4 +1,4 @@
-# Upstream (themrdemonized/xray-monolith): maintainer profile
+﻿# Upstream (themrdemonized/xray-monolith): maintainer profile
 Read-only for us: never comment on, open or touch PRs/issues there (the user opens PRs).
 
 ## Rules
@@ -22,5 +22,5 @@ Read-only for us: never comment on, open or touch PRs/issues there (the user ope
 
 ## Our record
 - 24 PRs merged (2 open), nothing reverted for good since #822 (redone as #827). Merged include #887-#893, #899/#900, #901, #903 (S1f NPC spawn stutter, dev, 11-29), #904 / #905 (FS init startup, 11-30).
-- Open: #856 / #857 A-Life scheduled_time_limit (A/B: A-Life update p99 -75 %, frame times within noise on fresh games; a heavy late-game save is still untested).
+- #856 / #857 A-Life scheduled_time_limit: merged upstream (12-02). Values set by perfmod (gamma.md).
 - Upstream areas that overlap our open fix ideas: #800 oneTBB scheduler, #567 / #577 grass instancing.

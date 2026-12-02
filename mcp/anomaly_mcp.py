@@ -1089,7 +1089,7 @@ def launch(exe=None, game_root=None, show_window=False, new_game=False, extra_ar
                 raise FileNotFoundError(f"no save {load!r} (without spaces) in {appdata / 'savedgames'}")
         port_file = appdata / "mcp_port"
         port_file.unlink(missing_ok=True)
-        args = [str(exe), "-fsltx", str(fs_root / "fsgame.ltx"), "-appdata", str(appdata), "-mcp_port", "0"]
+        args = [str(exe), "-fsltx", str(fs_root / "fsgame.ltx"), "-appdata", str(appdata), "-mcp_port", "0", "-prefetch_sounds"]
         if show_window:
             args.append("-showwindow")
         if debug:

@@ -1,9 +1,9 @@
-# GAMMA (MO2) launching and differences
+﻿# GAMMA (MO2) launching and differences
 ## Installs
 - No-arg game_launch = `C:\AnomalyMO2` (testers' MO2: gamePath `C:\Anomaly`, profile `Default`, mods Zone Chronicles (`zc_core`) + MCM (`ui_mcm`)). It uses the vanilla slots/cap/appdata, so its saves sit next to plain-vanilla saves of that slot.
 - `C:\GAMMA` is only the MO2 folder (no fsgame.ltx, no bin): gamePath `C:\Anomaly`; mods are loose dirs `C:\GAMMA\mods\<name>\gamedata` overlaid by usvfs; profile `G.A.M.M.A` (`modlist.txt`), overwrite `C:\GAMMA\overwrite`. Active-mod count = `+` lines minus `_separator`.
 - Default exe for any MO2 root = `<gamePath>\bin_mcp\AnomalyDX11AVX.exe`. A running MO2 game locks its exe.
-- GAMMA profile = the user's modlist. Keep `ZZ Texture Compressor` enabled in every GAMMA test (resizes 4K textures to 2K/1K; the user plays with it).
+- GAMMA profile = the user's modlist (ZZ Texture Compressor no longer used). MO2 mod `perfmod` (+ in modlist) must always be enabled in GAMMA and AnomalyMO2: DLTX `configs\mod_system_perf_alife.ltx` sets #857 `![alife] schedule_min = 1, scheduled_time_limit = 20000`. Plain C:\Anomaly: same file in `C:\Anomaly\gamedata\configs\` (re-add after reinstalls).
 
 ## Supervisor launch through MO2
 - `ModOrganizer.exe -p <profile> run <exe> -a "-fsltx <gamePath>\fsgame.ltx -appdata <slot> -mcp_port 0"` (`mo2_setup`/`mo2_run`); the game is MO2's child (toolhelp ppid), then our MO2 is killed (~3 s after the child appears; usvfs lives in the game process).

@@ -20,7 +20,7 @@ MO2 (`run`, MO2's selected profile, active mods and gamePath), which is killed o
 any MO2 runs. exe: default = <game path>\bin_mcp\AnomalyDX11AVX.exe (the deployed MCP
 build; <gamePath> of the MO2 ini for an MO2 root). Result: game_root, exe, mo2 {profile, game_path, mods_active,
 mods_total} (null without MO2).
-The game saves its options (axr_options.ltx) into the slot's appdata, never into the game's. new_game: start a new game straight into a level. extra_args: more engine args.
+The game saves its options (axr_options.ltx) into the slot's appdata, never into the game's. new_game: start a new game straight into a level. extra_args: more engine args (`-prefetch_sounds` is always passed).
 GAMMA: every launch writes mcp/templates/options_overrides_gamma.ltx into that copy (result `option_overrides`); with
 overrides, new_game starts the game from the main menu after they are applied (no `-start` in args).
 timeout: seconds to wait for the first engine.info reply after connecting (a new_game level load blocks it).
