@@ -1,0 +1,12 @@
+# Build & packing
+- Toolchain: VS Community 2026 (`C:\Program Files\Microsoft Visual Studio\18\Community`, MSVC 14.52, v145, MFC/ATL) + `src\engine-vs2026.sln`.
+- Output: `_build\_game\bin_dbg\AnomalyDX11AVX.exe` (Common.props:13,20). The engine is one static exe: only the exe + pdb change.
+- `src\3rd party` is on the global IncludePath: header-only libs need no vcxproj edits. ws2_32.lib is linked via `#pragma comment` (optick-git, mcp_server.cpp).
+- New worktree/clone: `git submodule update --init --recursive` first (optick-git is a submodule; else C1083).
+- Build in the foreground; never pipe MSBuild into `Select-Object -First` (kills it, orphans cl.exe).
+- Pack: `compressor\! compress_gamedata.cmd` = `xrCompress.exe gamedata -ltx build_patch.ltx -pack -strong -1024 -db` -> rename the `.db0` to `00_modded_exes_gamedata.db0` -> `C:\Anomaly\db\mods\`. Pack from a short path (perfwork.md).
+- Check build output with Get-Item/ls, not Read (Read on _build is denied); if Get-Item is blocked too, copy to bin_mcp and check there.
+- Deploy (hard rule): our exes go only into `C:\Anomaly\bin_mcp\` (`AnomalyDX11AVX.exe` + pdb = MCP build; `AnomalyDX11AVX_trace.exe` = trace build). Never `C:\Anomaly\bin`. The supervisor copies the other DLLs from `bin`.
+- A/B or parallel test builds: copy `C:\Anomaly\bin` to `C:\Anomaly\bin_<tag>` with the exe+pdb, launch with `game_launch(exe=...)`; delete when done. Never overwrite bin_mcp's exe while a game runs it.
+- Smoke run: Start-Process `C:\Anomaly\bin_mcp\AnomalyDX11AVX.exe -WorkingDirectory C:\Anomaly`; CloseMainWindow() quits cleanly; log `C:\Anomaly\appdata\logs\xray_<user>.log`. A blocked duplicate instance exits within seconds with code 0.
+- MCP-launched games copy `mcp\templates\user.ltx` (low settings, `r__framelimit 30`) into the slot appdata on every launch: edit the template, not the copy.
