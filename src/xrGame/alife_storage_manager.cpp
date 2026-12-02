@@ -18,6 +18,7 @@
 #include "xrserver.h"
 #include "level.h"
 #include "../xrEngine/x_ray.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include "saved_game_wrapper.h"
 #include "string_table.h"
 #include "../xrEngine/igame_persistent.h"
@@ -25,6 +26,7 @@
 //Alundaio
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 #include "pch_script.h"
+#include "mcp_events.h"
 #include "../../xrServerEntities/script_engine.h"
 #endif
 //-Alundaio
@@ -110,6 +112,7 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 #else // DEBUG
 	Msg("* Game %s is successfully saved to file '%s'", m_save_name, temp);
 #endif // DEBUG
+	mcp_event_game_saved(save_name, temp);
 
 	//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
@@ -136,9 +139,15 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR fil
 	IReader source(buffer, buffer_size);
 	header().load(source);
 	time_manager().load(source);
-	spawns().load(source, file_name);
+	{
+		mcp_load_timeline::scope lt("spawn_registry_game_graph_load");
+		spawns().load(source, file_name);
+	}
 	graph().on_load();
-	objects().load(source);
+	{
+		mcp_load_timeline::scope lt("alife_objects_load");
+		objects().load(source);
+	}
 	spawns().remap_legacy(objects().objects());
 
 	VERIFY(can_register_objects());
@@ -146,20 +155,33 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR fil
 	CALifeObjectRegistry::OBJECT_REGISTRY::iterator B = objects().objects().begin();
 	CALifeObjectRegistry::OBJECT_REGISTRY::iterator E = objects().objects().end();
 	CALifeObjectRegistry::OBJECT_REGISTRY::iterator I;
-	for (I = B; I != E; ++I)
 	{
-		ALife::_OBJECT_ID id = (*I).second->ID;
-		(*I).second->ID = server().PerformIDgen(id);
-		VERIFY(id == (*I).second->ID);
-		register_object((*I).second, false);
+		mcp_load_timeline::scope lt("alife_objects_register");
+		for (I = B; I != E; ++I)
+		{
+			ALife::_OBJECT_ID id = (*I).second->ID;
+			(*I).second->ID = server().PerformIDgen(id);
+			VERIFY(id == (*I).second->ID);
+			register_object((*I).second, false);
+		}
 	}
 
-	registry().load(source);
+	{
+		mcp_load_timeline::scope lt("alife_registries_load");
+		registry().load(source);
+	}
 
 	can_register_objects(true);
 
-	for (I = B; I != E; ++I)
-		(*I).second->on_register();
+	{
+		mcp_load_timeline::scope lt("alife_objects_on_register");
+		for (I = B; I != E; ++I)
+		{
+			// Server objects of a Lua class (se_*.script) run their script on_register
+			mcp_load_timeline::scope lt_obj(mcp_load_timeline::active && dynamic_cast<luabind::wrap_base*>((*I).second) ? "script_class_objects" : "engine_class_objects");
+			(*I).second->on_register();
+		}
+	}
 
 	if (!g_pGameLevel)
 		return;
@@ -219,8 +241,12 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 
 	u32 source_count = stream->r_u32();
 	void* source_data = xr_malloc(source_count);
-	rtc_decompress(source_data, source_count, stream->pointer(), stream->length() - 3 * sizeof(u32));
+	{
+		mcp_load_timeline::scope lt("save_decompress");
+		rtc_decompress(source_data, source_count, stream->pointer(), stream->length() - 3 * sizeof(u32));
+	}
 	FS.r_close(stream);
+	mcp_load_timeline::scope lt("alife_save_load");
 	load(source_data, source_count, file_name);
 	xr_free(source_data);
 
@@ -229,6 +255,7 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 	VERIFY(graph().actor());
 
 	Msg("* Game %s is successfully loaded from file '%s' (%.3fs)", save_name, file_name, timer.GetElapsed_sec());
+	mcp_event_game_loaded(save_name, file_name);
 
 	return (true);
 }

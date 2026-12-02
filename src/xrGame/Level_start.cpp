@@ -13,6 +13,7 @@
 #include "string_table.h"
 #include "UIGameCustom.h"
 #include "ui/UICDkey.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 int g_cl_save_demo = 0;
 extern XRCORE_API bool g_allow_heap_min;
@@ -108,6 +109,7 @@ shared_str level_name(const shared_str& server_options);
 bool CLevel::net_start1()
 {
 	PROF_EVENT("CLevel::net_start1", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("server_create");
 	// Start client and server if need it
 	if (m_caServerOptions.size())
 	{
@@ -155,6 +157,7 @@ bool CLevel::net_start1()
 bool CLevel::net_start2()
 {
 	PROF_EVENT("CLevel::net_start2", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("server_start");
 	if (net_start_result_total && m_caServerOptions.size())
 	{
 		GameDescriptionData game_descr;
@@ -175,6 +178,7 @@ bool CLevel::net_start2()
 bool CLevel::net_start3()
 {
 	PROF_EVENT("CLevel::net_start3", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("client_options");
 	if (!net_start_result_total) return true;
 	//add server port if don't have one in options
 	if (!strstr(m_caClientOptions.c_str(), "port=") && Server)
@@ -238,6 +242,7 @@ bool CLevel::net_start4()
 bool CLevel::net_start5()
 {
 	PROF_EVENT("CLevel::net_start5", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("client_ready");
 	if (net_start_result_total)
 	{
 		NET_Packet NP;
@@ -256,9 +261,13 @@ bool CLevel::net_start5()
 bool CLevel::net_start6()
 {
 	PROF_EVENT("CLevel::net_start6", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("net_start_finish");
 	//init bullet manager
-	BulletManager().Clear();
-	BulletManager().Load();
+	{
+		mcp_load_timeline::scope lt_bullets("bullet_manager_load");
+		BulletManager().Clear();
+		BulletManager().Load();
+	}
 
 	pApp->LoadEnd();
 
@@ -337,6 +346,7 @@ bool CLevel::net_start6()
 
 	if (!g_dedicated_server)
 	{
+		mcp_load_timeline::scope lt_ui("game_ui_on_connected");
 		if (CurrentGameUI())
 			CurrentGameUI()->OnConnected();
 	}

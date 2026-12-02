@@ -11,6 +11,7 @@
 #include "../xrEngine/x_ray.h"
 #include "../xrEngine/dedicated_server_only.h"
 #include "../xrEngine/no_single.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 game_sv_Single::game_sv_Single()
 {
@@ -350,8 +351,11 @@ void game_sv_Single::restart_simulator(LPCSTR saved_game_name)
 	PROF_EVENT("restart_simulator", PROF_CAT(Scene));
 	shared_str& options = *alife().server_command_line();
 
-	delete_data(m_alife_simulator);
-	server().clear_ids();
+	{
+		mcp_load_timeline::scope lt("alife_simulator_destroy");
+		delete_data(m_alife_simulator);
+		server().clear_ids();
+	}
 
 	xr_strcpy(g_pGamePersistent->m_game_params.m_game_or_spawn, saved_game_name);
 	xr_strcpy(g_pGamePersistent->m_game_params.m_new_or_load, "load");

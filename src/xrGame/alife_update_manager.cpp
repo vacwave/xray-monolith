@@ -19,6 +19,7 @@
 #include "level.h"
 #include "graph_engine.h"
 #include "../xrEngine/x_ray.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include "restriction_space.h"
 #include "profiler.h"
 #include "mt_config.h"
@@ -163,6 +164,9 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 	if (m_changing_level)
 		return (false);
 
+	mcp_load_timeline::request("level_change");
+	mcp_load_timeline::scope lt("level_change_save");
+
 #ifdef	ENGINE_LUA_ALIFE_UPDAGE_MANAGER_CALLBACKS
 	::luabind::functor<void> funct;
 	if (ai().script_engine().functor("_G.CALifeUpdateManager__on_before_change_level", funct))
@@ -260,14 +264,20 @@ void CALifeUpdateManager::new_game(LPCSTR save_name)
 
 	unload();
 	reload(m_section);
-	spawns().load(save_name);
+	{
+		mcp_load_timeline::scope lt("spawn_registry_game_graph_load");
+		spawns().load(save_name);
+	}
 	graph().on_load();
 	server().PerformIDgen(0x0000);
 	time_manager().init(m_section);
 	VERIFY(can_register_objects());
 
 	can_register_objects(false);
-	spawn_new_objects();
+	{
+		mcp_load_timeline::scope lt("alife_spawn_new_objects");
+		spawn_new_objects();
+	}
 	can_register_objects(true);
 
 	CALifeObjectRegistry::OBJECT_REGISTRY::iterator I = objects().objects().begin();
@@ -300,11 +310,15 @@ void CALifeUpdateManager::load(LPCSTR game_name, bool no_assert, bool new_only)
 	if (new_only || !CALifeStorageManager::load(game_name))
 	{
 		R_ASSERT3(new_only || no_assert && xr_strlen(game_name), "Cannot find the specified saved game ", game_name);
+		mcp_load_timeline::scope lt("alife_new_game");
 		new_game(game_name);
 	}
 
 	if (g_pGameLevel)
+	{
+		mcp_load_timeline::scope lt("on_alife_loaded");
 		Level().OnAlifeSimulatorLoaded();
+	}
 
 #ifdef DEBUG
 	Msg									("* Loading alife simulator is successfully completed (%7.3f Mb)",float(Memory.mem_usage() - memory_usage)/1048576.0);
@@ -312,6 +326,7 @@ void CALifeUpdateManager::load(LPCSTR game_name, bool no_assert, bool new_only)
 	//	g_pGamePersistent->LoadTitle		("st_server_connecting");
 	g_pGamePersistent->LoadTitle(true, g_pGameLevel->name());
 	PROF_EVENT("CALifeUpdateManager::load level_load wait", PROF_CAT(Wait));
+	mcp_load_timeline::scope lt("wait_level_load_task");
 	level_load.wait();
 }
 

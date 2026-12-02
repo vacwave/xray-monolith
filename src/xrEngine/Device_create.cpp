@@ -6,6 +6,7 @@
 #include "render.h"
 #include "dedicated_server_only.h"
 #include "../xrcdb/xrxrc.h"
+#include "mcp_load_timeline.h"
 
 //#include "securom_api.h"
 
@@ -194,8 +195,8 @@ PROTECT_API void CRenderDevice::Create()
 		style = WS_POPUP;
 	}
 
-	SetWindowLongPtr(m_hWnd, GWL_STYLE, style);
-	SetWindowPos(m_hWnd, HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
+	SetWindowStyle(style);
+	SetWindowRect(HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
 
 	Statistic = xr_new<CStats>();
 #ifdef DEBUG
@@ -217,33 +218,35 @@ PROTECT_API void CRenderDevice::Create()
 
 	fFOV = 90.f;
 	fASPECT = 1.f;
-	m_pRender->Create(
-		m_hWnd,
-		dwWidth,
-		dwHeight,
-		fWidth_2,
-		fHeight_2,
+	{
+		mcp_load_timeline::scope lt("render_device_create");
+		m_pRender->Create(
+			m_hWnd,
+			dwWidth,
+			dwHeight,
+			fWidth_2,
+			fHeight_2,
 #ifdef INGAME_EDITOR
-        editor() ? false :
+			editor() ? false :
 #endif // #ifdef INGAME_EDITOR
-		true
-	);
+			true
+		);
+	}
 
 	DisableProcessWindowsGhosting();
 
-	RECT winRect;
-	GetClientRect(m_hWnd, &winRect);
-	clientWidth = winRect.right;
-	clientHeight = winRect.bottom;
-	MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-	ClipCursor(&winRect);
-	SetActiveWindow(m_hWnd);
+	UpdateClientRect();
+	if (!IsSilent())
+		SetActiveWindow(m_hWnd);
 
 	string_path fname;
 	FS.update_path(fname, "$game_data$", "shaders.xr");
 
 	//////////////////////////////////////////////////////////////////////////
-	_Create(fname);
+	{
+		mcp_load_timeline::scope lt("shaders_resources_load");
+		_Create(fname);
+	}
 
 	PreCache(0, false, false);
 

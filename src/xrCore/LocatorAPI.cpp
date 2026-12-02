@@ -36,6 +36,12 @@ CLocatorAPI* xr_FS = NULL;
 
 std::filesystem::path fsRoot;
 
+// fsgame.ltx path lines of FS._initialize in file order: id and QPC ticks, read by the MCP load timeline
+static const int fs_init_paths_max = 128;
+XRCORE_API string64 g_fs_init_path_names[fs_init_paths_max];
+XRCORE_API s64 g_fs_init_path_ticks[fs_init_paths_max];
+XRCORE_API int g_fs_init_path_count = 0;
+
 struct _open_file
 {
 	union
@@ -864,6 +870,7 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 			if (!m_Flags.is(flBuildCopy) && (0 == xr_strcmp(id, "$build_copy$")))
 				continue;
 
+			const s64 line_t0 = CPU::QPC();
 			_GetItem(buf, 1, temp, '=');
 			int cnt = _GetItemCount(temp, _delimiter);
 			R_ASSERT2(cnt >= 3, temp);
@@ -900,13 +907,27 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 				p_it = pathes.find(root);
 			}
 
-			FS_Path* P = new FS_Path((p_it != pathes.end()) ? p_it->second->m_Path : root, lp_add, lp_def, lp_capt, fl);
+			FS_Path* P;
+			string_path appdata;
+			if (0 == xr_strcmp(id, "$app_data_root$") && xrParams::GetAppDataArg(Core.Params, appdata))
+			{
+				// -appdata replaces the root here, so later entries ($logs$, ...) resolve against it
+				P = new FS_Path(appdata, nullptr, lp_def, lp_capt, fl);
+				VerifyPath(P->m_Path);
+			}
+			else
+				P = new FS_Path((p_it != pathes.end()) ? p_it->second->m_Path : root, lp_add, lp_def, lp_capt, fl);
 			bNoRecurse = !(fl & FS_Path::flRecurse);
 			// a folder already scanned recursively is not scanned again, unless an archive registered since its scan began has entries under it
 			auto scanned = m_init_scanned.find(P->m_Path);
 			if (scanned == m_init_scanned.end() || archives_touch(P->m_Path, scanned->second))
 				Recurse(P->m_Path);
 			auto I = pathes.insert(std::make_pair(xr_strdup(id), P));
+			if (g_fs_init_path_count < fs_init_paths_max)
+			{
+				strncpy_s(g_fs_init_path_names[g_fs_init_path_count], id, _TRUNCATE);
+				g_fs_init_path_ticks[g_fs_init_path_count++] = CPU::QPC() - line_t0;
+			}
 #ifndef DEBUG
 			m_Flags.set(flCacheFiles, FALSE);
 #endif // DEBUG

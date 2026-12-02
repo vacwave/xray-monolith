@@ -24,6 +24,7 @@ bool CLevel::net_Start_client(const char* options)
 }
 
 #include "string_table.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 bool CLevel::net_start_client1()
 {
@@ -54,6 +55,7 @@ bool CLevel::net_start_client1()
 bool CLevel::net_start_client2()
 {
 	PROF_EVENT("CLevel::net_start_client2", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("client_connect");
 	if (psNET_direct_connect)
 	{
 		Server->create_direct_client();
@@ -82,6 +84,7 @@ void rescan_mp_archives()
 bool CLevel::net_start_client3()
 {
 	PROF_EVENT("CLevel::net_start_client3", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("client_level_load");
 	if (connected_to_server)
 	{
 		LPCSTR level_name = NULL;
@@ -137,6 +140,7 @@ bool CLevel::net_start_client3()
 bool CLevel::net_start_client4()
 {
 	PROF_EVENT("CLevel::net_start_client4", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("physics_world_create");
 	if (connected_to_server)
 	{
 		// Begin spawn
@@ -214,6 +218,7 @@ void CLevel::ClientSendProfileData()
 bool CLevel::net_start_client5()
 {
 	PROF_EVENT("CLevel::net_start_client5", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("textures_load");
 	if (connected_to_server)
 	{
 		// HUD
@@ -238,6 +243,7 @@ bool CLevel::net_start_client5()
 bool CLevel::net_start_client6()
 {
 	PROF_EVENT("CLevel::net_start_client6", PROF_CAT(Scene));
+	mcp_load_timeline::scope lt("hud_load_precache_start");
 	if (connected_to_server)
 	{
 		// Sync

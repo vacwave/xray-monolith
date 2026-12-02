@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "IGame_Persistent.h"
+#include "mcp_load_timeline.h"
 
 #ifndef _EDITOR
 #include "environment.h"
@@ -87,7 +88,10 @@ void IGame_Persistent::OnAppDeactivate()
 void IGame_Persistent::OnAppStart()
 {
 #ifndef _EDITOR
-	Environment().load();
+	{
+		mcp_load_timeline::scope lt("environment_load");
+		Environment().load();
+	}
 #endif
 
 	// Texture Prefetch Config
@@ -187,6 +191,7 @@ void IGame_Persistent::Prefetch()
 	this_thread_id = GetCurrentThreadId();
 	prefetch_task.run([this]()
 	{
+		mcp_load_timeline::scope lt("prefetch_models_textures_task");
 		{
 			PROF_EVENT("Prefetch Loading models", PROF_CAT(Streaming));
 			Log("Loading models...");
@@ -255,6 +260,7 @@ void IGame_Persistent::Prefetch()
 	{
 		// prefetch game objects & models
 		PROF_EVENT("Loading objects", PROF_CAT(Streaming));
+		mcp_load_timeline::scope lt("prefetch_objects");
 		Log("Loading objects...");
 		ObjectPool.prefetch();
 	}

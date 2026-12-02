@@ -9,6 +9,7 @@
 #include "stdafx.h"
 #include "alife_graph_registry.h"
 #include "../xrEngine/x_ray.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include "level.h"
 
 using namespace ALife;
@@ -70,6 +71,7 @@ void CALifeGraphRegistry::setup_current_level()
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		PROF_EVENT("CALifeGraphRegistry level_load", PROF_CAT(Scene));
+		mcp_load_timeline::scope lt("level_geometry_task");
 		Level().Load(levelid);
 	});
 
@@ -95,6 +97,7 @@ void CALifeGraphRegistry::setup_current_level()
 	R_ASSERT2(ai().game_graph().header().levels().end() != I, "Graph point level ID not found!");
 
 	VERIFY3(levelid >= 0, "Level is corrupted or doesn't exist", *(*I).second.name());
+	mcp_load_timeline::scope lt("ai_map_load");
 	ai().load(*(*I).second.name());
 }
 

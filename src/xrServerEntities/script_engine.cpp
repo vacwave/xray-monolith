@@ -13,6 +13,8 @@
 #include "script_process.h"
 #include "../build_config_defines.h"
 #include "script_storage.h"
+#include "../xrGame/mcp_events.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include <unordered_map>
 #include <set>
 #include <luabind/class_info.hpp>
@@ -188,6 +190,7 @@ void CScriptEngine::unload()
 
 int CScriptEngine::lua_panic(lua_State* L)
 {
+	mcp_script_error(L, "panic");
 	ai().script_engine().print_stack();
 	print_output(L, "PANIC", LUA_ERRRUN);
 	return (0);
@@ -220,6 +223,7 @@ xr_vector<xr_string> get_lua_stack(lua_State* L)
 
 void CScriptEngine::lua_error(lua_State* L)
 {
+	mcp_script_error(L, "luabind");
 	ai().script_engine().print_stack();
 	print_output(L, "", LUA_ERRRUN);
 	ai().script_engine().on_error(L);
@@ -247,6 +251,7 @@ void CScriptEngine::lua_error(lua_State* L)
 extern BOOL lua_busy_hands_debug;
 void CScriptEngine::lua_error_not_crash(lua_State* L)
 {
+	mcp_script_error(L, "luabind_not_crash");
     if (!lua_busy_hands_debug)
         return;
 
@@ -275,6 +280,7 @@ void printLuaStack()
 
 int CScriptEngine::lua_pcall_failed(lua_State* L)
 {
+	mcp_script_error(L, "callback");
 	ai().script_engine().print_stack();
 	print_output(L, "", LUA_ERRRUN);
 	ai().script_engine().on_error(L);
@@ -302,6 +308,7 @@ int CScriptEngine::lua_pcall_failed(lua_State* L)
 
 void lua_cast_failed(lua_State* L, LUABIND_TYPE_INFO info)
 {
+	mcp_script_error(L, "cast", nullptr, make_string("cannot cast lua value to %s", info->name()).c_str());
 	CScriptEngine::print_output(L, "", LUA_ERRRUN);
 
 	Debug.fatal(DEBUG_INFO, "LUA error: cannot cast lua value to %s", info->name());
@@ -375,11 +382,13 @@ void CScriptEngine::setup_auto_load()
 }
 
 extern void export_classes(lua_State* L);
+void mcp_lua_profiler_raw(LPCSTR name, bool enter);
 extern xr_unordered_map<xr_string, xr_set<xr_string>> unlocalizers;
 extern bool unlocalizerPassed;
 
 void CScriptEngine::init()
 {
+	mcp_load_timeline::scope lt("script_engine_init");
 #ifdef USE_LUA_STUDIO
     bool lua_studio_connected = !!m_lua_studio_world;
     if (lua_studio_connected)
@@ -409,11 +418,14 @@ void CScriptEngine::init()
     }
 #endif // #ifdef USE_LUA_STUDIO
 
-	::luabind::open(lua());
-	::luabind::bind_class_info(lua());
-	setup_callbacks();
-	export_classes(lua());
-	setup_auto_load();
+	{
+		mcp_load_timeline::scope lt_export("luabind_open_export_classes");
+		::luabind::open(lua());
+		::luabind::bind_class_info(lua());
+		setup_callbacks();
+		export_classes(lua());
+		setup_auto_load();
+	}
 
 #ifdef DEBUG
     m_stack_is_ready					= true;
@@ -433,14 +445,27 @@ void CScriptEngine::init()
 	unlocalizerPassed = false;
 	bool save = m_reload_modules;
 	m_reload_modules = true;
-	process_file_if_exists("_G", false);
+	{
+		mcp_load_timeline::scope lt_g("load_g_script");
+		mcp_lua_profiler_raw("[raw lua_pcall] _G script load", true);
+		process_file_if_exists("_G", false);
+		mcp_lua_profiler_raw("[raw lua_pcall] _G script load", false);
+	}
 	m_reload_modules = save;
 
-	register_script_classes();
-	object_factory().register_script();
+	{
+		mcp_load_timeline::scope lt_classes("register_script_classes");
+		register_script_classes();
+		object_factory().register_script();
+	}
 
 #ifdef XRGAME_EXPORTS
-	load_common_scripts();
+	{
+		mcp_load_timeline::scope lt_common("load_common_scripts");
+		mcp_lua_profiler_raw("[raw lua_pcall] load_common_scripts", true);
+		load_common_scripts();
+		mcp_lua_profiler_raw("[raw lua_pcall] load_common_scripts", false);
+	}
 #endif
 	m_stack_level = lua_gettop(lua());
 	

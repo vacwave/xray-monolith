@@ -16,6 +16,7 @@
 #include "object_factory.h"
 #include "alife_object_registry.h"
 #include "../xrEngine/xr_ioconsole.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -31,8 +32,12 @@ void restart_all()
 	if (Core.ParamsData.test(ECoreParams::keep_lua))
 		return;
 
+	mcp_load_timeline::scope lt("lua_restart_all");
 	destroy_lua_wpn_params();
-	MainMenu()->DestroyInternal(true);
+	{
+		mcp_load_timeline::scope lt_menu("main_menu_destroy_internal");
+		MainMenu()->DestroyInternal(true);
+	}
 	xr_delete(g_object_factory);
 	ai().script_engine().init();
 
@@ -47,6 +52,7 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	CALifeSimulatorBase(server, alife_section)
 {
 	PROF_EVENT("CALifeSimulator::CALifeSimulator", PROF_CAT(AI));
+	mcp_load_timeline::scope lt("alife_simulator_create");
 	restart_all();
 
 	ai().set_alife(this);
@@ -74,8 +80,12 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 	LPCSTR start_game_callback = pSettings->r_string(alife_section, "start_game_callback");
 	::luabind::functor<void> functor;
 	R_ASSERT2(ai().script_engine().functor(start_game_callback,functor), "failed to get start game callback");
-	functor();
+	{
+		mcp_load_timeline::scope lt_cb("start_game_callback");
+		functor();
+	}
 
+	mcp_load_timeline::scope lt_load("alife_load");
 	load(p.m_game_or_spawn, !xr_strcmp(p.m_new_or_load, "load") ? false : true, !xr_strcmp(p.m_new_or_load, "new"));
 }
 

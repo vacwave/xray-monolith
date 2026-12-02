@@ -3,6 +3,8 @@
 #include "../xrEngine/fmesh.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "../xrEngine/gamemtllib.h"
+#include "../xrEngine/mcp_perf.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "profiler.h"
 #include "MainMenu.h"
@@ -153,15 +155,47 @@ void CGamePersistent::RegisterModel(IRenderVisual* V)
 
 extern void clean_game_globals();
 extern void init_game_globals();
+extern void mcp_register_input();
+extern void mcp_register_state();
+extern void mcp_register_world();
+extern void mcp_register_lua();
+extern void mcp_register_perf();
+extern void mcp_register_events();
+extern void mcp_register_ui();
+extern void mcp_register_nav();
+extern void mcp_register_tasks();
 
 void CGamePersistent::OnAppStart()
 {
+	// Before any game Lua: the startup timeline samples Lua from here
+	mcp_register_perf();
+	mcp_load_timeline::safe_point();
 	// load game materials
-	GMLib.Load();
-	init_game_globals();
+	{
+		mcp_load_timeline::scope lt("game_materials_load");
+		GMLib.Load();
+	}
+	{
+		mcp_load_timeline::scope lt("game_globals_init");
+		init_game_globals();
+	}
+	mcp_register_input();
+	mcp_register_state();
+	mcp_register_world();
+	mcp_register_lua();
+	mcp_register_events();
+	mcp_register_ui();
+	mcp_register_nav();
+	mcp_register_tasks();
 	inherited::OnAppStart();
-	m_pUI_core = xr_new<ui_core>();
-	m_pMainMenu = xr_new<CMainMenu>();
+	{
+		mcp_load_timeline::scope lt("ui_core_create");
+		m_pUI_core = xr_new<ui_core>();
+	}
+	{
+		mcp_load_timeline::scope lt("main_menu_create");
+		m_pMainMenu = xr_new<CMainMenu>();
+	}
 	m_pWallmarksManager = xr_new<ScriptWallmarksManager>();
 }
 
@@ -574,6 +608,7 @@ void CGamePersistent::game_loaded()
 			m_intro = xr_new<CUISequencer>();
 			m_intro->Start("game_loaded");
 			Msg("intro_start game_loaded");
+			mcp_load_timeline::key_wait(true);
 			m_intro->m_on_destroy_event.bind(this, &CGamePersistent::update_game_loaded);
 
 			// demonized: Reset mouse state on loading the game
@@ -621,6 +656,7 @@ void CGamePersistent::game_loaded()
 
 void CGamePersistent::update_game_loaded()
 {
+	mcp_load_timeline::key_wait(false);
 	xr_delete(m_intro);
 	load_screen_renderer.stop();
 	start_game_intro();
@@ -797,6 +833,8 @@ void CGamePersistent::OnFrame()
 		if (!mt_Scheduler)
 		{
 			PROF_EVENT("Sheduler", PROF_CAT(GameLogic));
+			mcp_perf::section_scope perf_rt(mcp_perf::sc_scheduler_rt);
+			mcp_load_timeline::scope lt_rt("scheduler_rt");
 			::Engine.Sheduler.Update();
 		}
 		else
@@ -804,6 +842,8 @@ void CGamePersistent::OnFrame()
             if (!mt_SchedulerRT)
             {
                 PROF_EVENT("Sheduler RT", PROF_CAT(GameLogic));
+                mcp_perf::section_scope perf_rt(mcp_perf::sc_scheduler_rt);
+                mcp_load_timeline::scope lt_rt("scheduler_rt");
                 ::Engine.Sheduler.UpdateInit();
                 ::Engine.Sheduler.UpdateRT();
             }
@@ -875,6 +915,7 @@ void CGamePersistent::OnEvent(EVENT E, u64 P1, u64 P2)
 	if (E == eQuickLoad)
 	{
 		PROF_EVENT("eQuickLoad", PROF_CAT(Scene));
+		mcp_load_timeline::load_begin("load");
 		if (Device.Paused())
 			Device.Pause(FALSE, TRUE, TRUE, "eQuickLoad");
 
@@ -893,9 +934,13 @@ void CGamePersistent::OnEvent(EVENT E, u64 P1, u64 P2)
 
 		LPSTR saved_name = (LPSTR)(P1);
 
-		Level().remove_objects();
+		{
+			mcp_load_timeline::scope lt("remove_objects");
+			Level().remove_objects();
+		}
 		game_sv_Single* game = smart_cast<game_sv_Single*>(Level().Server->game);
 		R_ASSERT(game);
+		mcp_load_timeline::scope lt("restart_simulator");
 		game->restart_simulator(saved_name);
 		ShaderBus::level_loaded();
 		xr_free(saved_name);

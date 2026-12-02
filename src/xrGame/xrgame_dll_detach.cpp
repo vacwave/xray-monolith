@@ -22,6 +22,7 @@
 #include "character_reputation.h"
 
 #include "profiler.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 #include "sound_collection_storage.h"
 #include "relation_registry.h"
@@ -46,17 +47,36 @@ extern void InitHudSoundSettings();
 
 void init_game_globals()
 {
-	CreateUIGeom();
-	InitHudSoundSettings();
+	{
+		mcp_load_timeline::scope lt("ui_geom_create");
+		CreateUIGeom();
+	}
+	{
+		mcp_load_timeline::scope lt("hud_sound_settings");
+		InitHudSoundSettings();
+	}
 	if (!g_dedicated_server)
 	{
 		//		CInfoPortion::InitInternal					();
 		//.		CEncyclopediaArticle::InitInternal			();
-		CPhraseDialog::InitInternal();
-		InventoryUtilities::CreateShaders();
+		{
+			mcp_load_timeline::scope lt("phrase_dialogs_xml");
+			CPhraseDialog::InitInternal();
+		}
+		{
+			mcp_load_timeline::scope lt("inventory_shaders");
+			InventoryUtilities::CreateShaders();
+		}
 	};
-	CCharacterInfo::InitInternal();
-	CSpecificCharacter::InitInternal();
+	{
+		mcp_load_timeline::scope lt("character_info_xml");
+		CCharacterInfo::InitInternal();
+	}
+	{
+		mcp_load_timeline::scope lt("specific_character_xml");
+		CSpecificCharacter::InitInternal();
+	}
+	mcp_load_timeline::scope lt("communities_ranks_reputation");
 	CHARACTER_COMMUNITY::InitInternal();
 	CHARACTER_RANK::InitInternal();
 	CHARACTER_REPUTATION::InitInternal();

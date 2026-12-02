@@ -33,8 +33,14 @@
 #include "xrSash.h"
 #include "MonitorList.h"
 #include "renderdoc_integration.h"
+#include "mcp_server.h"
+#include "mcp_load_timeline.h"
 
 extern "C" void XR_EARLY_INIT();
+extern XRCORE_API s64 g_fs_init_ticks;
+extern XRCORE_API string64 g_fs_init_path_names[];
+extern XRCORE_API s64 g_fs_init_path_ticks[];
+extern XRCORE_API int g_fs_init_path_count;
 
 //#include "securom_api.h"
 
@@ -592,9 +598,18 @@ void Startup()
 	fill_vid_monitor_list();
 #endif
 
-	InitSound1();
-	execUserScript();
-	InitSound2();
+	{
+		mcp_load_timeline::scope lt("sound_init");
+		InitSound1();
+	}
+	{
+		mcp_load_timeline::scope lt("exec_user_ltx");
+		execUserScript();
+	}
+	{
+		mcp_load_timeline::scope lt("sound_init");
+		InitSound2();
+	}
 
 #ifndef DEDICATED_SERVER
 	{
@@ -645,24 +660,49 @@ void Startup()
 	}
 
 	// Initialize APP
-	Device.Create();
+	{
+		mcp_load_timeline::scope lt("device_create");
+		Device.Create();
+	}
 
-	LALib.OnCreate();
-	pApp = xr_new<CApplication>();
-	g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
-	g_SpatialSpace = xr_new<ISpatial_DB>();
-	g_SpatialSpacePhysic = xr_new<ISpatial_DB>();
-	g_SpatialSpaceLights = xr_new<ISpatial_DB>();
+	{
+		mcp_load_timeline::scope lt("app_create");
+		LALib.OnCreate();
+		pApp = xr_new<CApplication>();
+		g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
+		g_SpatialSpace = xr_new<ISpatial_DB>();
+		g_SpatialSpacePhysic = xr_new<ISpatial_DB>();
+		g_SpatialSpaceLights = xr_new<ISpatial_DB>();
+	}
 
 	// Destroy LOGO
 	DestroyWindow(logoWindow);
 	logoWindow = NULL;
 
 	//Discord Rich Presence - Rezy
-	Init_Discord();
+	{
+		mcp_load_timeline::scope lt("discord_init");
+		Init_Discord();
+	}
+
+	if (Core.ParamsData.test(ECoreParams::mcp_port))
+	{
+		mcp_load_timeline::scope lt("mcp_start");
+		LPCSTR p = strstr(Core.Params, "-mcp_port ");
+		int port = -1;
+		if (p)
+			sscanf(p + xr_strlen("-mcp_port "), "%d", &port);
+		if (port >= 0 && port < 65536) // 0 = ephemeral port
+			mcp::start((u16)port, make_string("%s (build %d, %s)", XRAY_MONOLITH_VERSION, build_id, build_date).c_str());
+		else
+			Msg("! [MCP] -mcp_port: invalid or missing port");
+	}
 
 	//Reshade
-	use_reshade = init_reshade();
+	{
+		mcp_load_timeline::scope lt("reshade_init");
+		use_reshade = init_reshade();
+	}
 	if (use_reshade)
 		Msg("[ReShade]: Loaded compatibility addon");
 	else
@@ -673,6 +713,8 @@ void Startup()
 	//Memory.mem_usage();
 
 	Device.Run();
+
+	mcp::stop();
 
 	// Discord
 	clearDiscordPresence();
@@ -1028,6 +1070,14 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	// Create hash
 	u32 pathHash = path_crc32(exePath, xr_strlen(exePath));
 
+	// Instances with different -appdata may share one bin dir
+	string_path appdata;
+	if (xrParams::GetAppDataArg(lpCmdLine, appdata))
+	{
+		xr_strlwr(appdata);
+		pathHash = crc32(appdata, xr_strlen(appdata), pathHash);
+	}
+
 	// Create unique mutex name  
 	string256 mutexName = {};
 	xr_sprintf(mutexName, sizeof(mutexName), STALKER_PRESENCE_MUTEX"_%08x", pathHash);
@@ -1046,44 +1096,47 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
     g_dedicated_server = true;
 #endif // DEDICATED_SERVER
 
-	// Title window
-    logoWindow = CreateDialog(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_STARTUP), 0, logDlgProc);
+	// Title window; MCP runs show no splash unless -showwindow
+	if (!strstr(lpCmdLine, "-mcp_port") || strstr(lpCmdLine, "-showwindow"))
+	{
+	    logoWindow = CreateDialog(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_STARTUP), 0, logDlgProc);
    
-	HWND logoPicture = GetDlgItem(logoWindow, IDC_STATIC_LOGO);
-	RECT logoRect;
-	GetWindowRect(logoPicture, &logoRect);
-	int splashW = logoRect.right - logoRect.left;
-	int splashH = logoRect.bottom - logoRect.top;
+		HWND logoPicture = GetDlgItem(logoWindow, IDC_STATIC_LOGO);
+		RECT logoRect;
+		GetWindowRect(logoPicture, &logoRect);
+		int splashW = logoRect.right - logoRect.left;
+		int splashH = logoRect.bottom - logoRect.top;
 
-	u32 screenW, screenH;
-	int monX, monY;
-	GetMonitorResolution(screenW, screenH);
-	GetMonitorPosition(monX, monY);
-	int x = monX + (screenW - splashW) / 2;
-	int y = monY + (screenH - splashH) / 2;
+		u32 screenW, screenH;
+		int monX, monY;
+		GetMonitorResolution(screenW, screenH);
+		GetMonitorPosition(monX, monY);
+		int x = monX + (screenW - splashW) / 2;
+		int y = monY + (screenH - splashH) / 2;
 
-    // verdatim: set the size of the splash window to be zero when the flag "-nosplashwindow" is given
-    if (strstr(xr_strdup(GetCommandLine()), "-nosplashwindow")) {
-        splashW = int(0);
-        splashH = int(0);
-    }
+	    // verdatim: set the size of the splash window to be zero when the flag "-nosplashwindow" is given
+	    if (strstr(xr_strdup(GetCommandLine()), "-nosplashwindow")) {
+	        splashW = int(0);
+	        splashH = int(0);
+	    }
 
 
-	SetWindowPos(
-		logoWindow,
-#ifndef DEBUG
-        HWND_TOP,
-#else
-        HWND_NOTOPMOST,
-#endif // NDEBUG
-		x,
-		y,
-		splashW,
-		splashH,
-		SWP_SHOWWINDOW
-	);
+		SetWindowPos(
+			logoWindow,
+	#ifndef DEBUG
+	        HWND_TOP,
+	#else
+	        HWND_NOTOPMOST,
+	#endif // NDEBUG
+			x,
+			y,
+			splashW,
+			splashH,
+			SWP_SHOWWINDOW
+		);
 	
-	UpdateWindow(logoWindow);
+		UpdateWindow(logoWindow);
+	}
 
 	// AVI
 	g_bIntroFinished = TRUE;
@@ -1104,10 +1157,22 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	// g_temporary_stuff = &trivial_encryptor::decode;
 
 	compute_build_id();
-	Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
+	{
+		mcp_load_timeline::scope lt("core_init");
+		Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
+		mcp_load_timeline::add("fs_init", g_fs_init_ticks);
+		for (int i = 0; i < g_fs_init_path_count; i++)
+			mcp_load_timeline::add(g_fs_init_path_names[i], g_fs_init_path_ticks[i], "fs_init");
+	}
+	mcp_load_timeline::core_ready(Core.ParamsData.test(ECoreParams::mcp_port));
+	if (Core.ParamsData.test(ECoreParams::mcp_port))
+		mcp::capture_log();
 	renderdoc_initialize();
 
-	InitSettings();
+	{
+		mcp_load_timeline::scope lt("init_settings");
+		InitSettings();
+	}
 	Msg(XRAY_MONOLITH_VERSION);
 
 	{
@@ -1149,13 +1214,25 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 #endif // DEDICATED_SERVER
 
 		FPU::m24r();
-		InitEngine();
+		{
+			mcp_load_timeline::scope lt("init_engine");
+			InitEngine();
+		}
 
-		InitInput();
+		{
+			mcp_load_timeline::scope lt("init_input");
+			InitInput();
+		}
 
-		InitConsole();
+		{
+			mcp_load_timeline::scope lt("init_console");
+			InitConsole();
+		}
 
-		Engine.External.CreateRendererList();
+		{
+			mcp_load_timeline::scope lt("renderer_list");
+			Engine.External.CreateRendererList();
+		}
 
 		LPCSTR benchName = "-batch_benchmark ";
 		if (strstr(lpCmdLine, benchName))
@@ -1211,7 +1288,10 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
         Console->Execute("renderer renderer_r1");
 #endif
 		//. InitInput ( );
-		Engine.External.Initialize();
+		{
+			mcp_load_timeline::scope lt("renderer_module_init");
+			Engine.External.Initialize();
+		}
 		Console->Execute("stat_memory_async");
 
 		Startup();
@@ -1276,7 +1356,8 @@ int APIENTRY WinMain(HINSTANCE hInstance,
   // Initialize LuaJIT low-memory pool FIRST, before any DLLs load and fragment
 	// the lower 2GB address space.
 	XR_EARLY_INIT();
-  
+	mcp_load_timeline::startup_begin(lpCmdLine);
+
 	// Enable per-monitor DPI awareness so GetMonitorInfo returns real pixel sizes.
 	// Without this, monitors with different DPI scaling report wrong resolutions
 	// (e.g. a 1920x1080 secondary monitor reports 2400x1290 when primary is at 125%).
@@ -1432,6 +1513,7 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 		PROF_EVENT("CApplication::OnEvent: eStart", PROF_CAT(Scene));
 		LPSTR op_server = LPSTR(P1);
 		LPSTR op_client = LPSTR(P2);
+		mcp_load_timeline::load_begin(op_server && strstr(op_server, "/new") ? "new_game" : op_server && strstr(op_server, "/load") ? "load" : "level_change");
 		Level_Current = u32(-1);
 		R_ASSERT(0 == g_pGameLevel);
 		R_ASSERT(0 != g_pGamePersistent);
@@ -1457,11 +1539,20 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 			//! because I don't see any reason to reset device here
 			//! Device.Reset (false);
 			//-----------------------------------------------------------
-			g_pGamePersistent->PreStart(op_server);
+			{
+				mcp_load_timeline::scope lt("persistent_prestart");
+				g_pGamePersistent->PreStart(op_server);
+			}
 			//-----------------------------------------------------------
-			g_pGameLevel = (IGame_Level*)NEW_INSTANCE(CLSID_GAME_LEVEL);
+			{
+				mcp_load_timeline::scope lt("level_create");
+				g_pGameLevel = (IGame_Level*)NEW_INSTANCE(CLSID_GAME_LEVEL);
+			}
 			pApp->LoadBegin();
-			g_pGamePersistent->Start(op_server);
+			{
+				mcp_load_timeline::scope lt("persistent_start");
+				g_pGamePersistent->Start(op_server);
+			}
 			g_pGameLevel->net_Start(op_server, op_client);
 			pApp->LoadEnd();
 		}
@@ -1474,11 +1565,20 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 		ls_tip_number[0] = '\0';
 		ls_tip[0] = '\0';
 
+		if (mcp_load_timeline::enabled && g_pGameLevel && Engine.Event.Peek("KERNEL:start"))
+			mcp_load_timeline::load_begin("level_change");
+		mcp_load_timeline::scope lt("unload_old_level");
 		if (g_pGameLevel)
 		{
 			Console->Hide();
-			g_pGameLevel->net_Stop();
-			DEL_INSTANCE(g_pGameLevel);
+			{
+				mcp_load_timeline::scope lt_stop("net_stop");
+				g_pGameLevel->net_Stop();
+			}
+			{
+				mcp_load_timeline::scope lt_del("level_destroy");
+				DEL_INSTANCE(g_pGameLevel);
+			}
 			Console->Show();
 
 			if ((FALSE == Engine.Event.Peek("KERNEL:quit")) && (FALSE == Engine.Event.Peek("KERNEL:start")))
@@ -1542,6 +1642,7 @@ void CApplication::LoadBegin()
 		//-AVO
 
 #ifndef DEDICATED_SERVER
+		mcp_load_timeline::scope lt("loading_screen_begin");
 		_InitializeFont(pFontSystem, "ui_font_letterica18_russian", 0);
 
 		m_pRender->LoadBegin();
@@ -1558,6 +1659,7 @@ void CApplication::LoadEnd()
 	ll_dwReference--;
 	if (0 == ll_dwReference)
 	{
+		mcp_load_timeline::scope lt("load_end_stat_memory");
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		Msg("* phase cmem: %lld K", Memory.mem_usage() / 1024);
 		Console->Execute("stat_memory");

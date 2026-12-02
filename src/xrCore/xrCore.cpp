@@ -37,6 +37,7 @@ extern int get_modded_exes_version();
 extern xr_string get_modded_exes_version_string();
 extern LPCSTR get_modded_exes_name();
 extern xr_string timeInDMYHMSMMM();
+XRCORE_API s64 g_fs_init_ticks = 0; // QPC ticks of FS._initialize, read by the MCP load timeline
 
 void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL init_fs, LPCSTR fs_fname)
 {
@@ -141,7 +142,9 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 		flags &= ~CLocatorAPI::flCacheFiles;
 #endif // _EDITOR
 		flags |= CLocatorAPI::flScanAppRoot;
+		s64 fs_t0 = CPU::QPC();
 		FS._initialize(flags, 0, fs_fname);
+		g_fs_init_ticks = CPU::QPC() - fs_t0;
 		Msg("'%s' build %d, %s\n", "xrCore", build_id, build_date);
 
 		// demonized: Print modded exes version

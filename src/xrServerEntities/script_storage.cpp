@@ -9,6 +9,8 @@
 #include "pch_script.h"
 #include "script_storage.h"
 #include "script_thread.h"
+#include "../xrGame/mcp_events.h"
+#include "../xrEngine/mcp_load_timeline.h"
 #include "../xrCore/mezz_stringbuffer.h"
 #include <stdarg.h>
 #include <unordered_map>
@@ -305,10 +307,16 @@ CScriptStorage::CScriptStorage()
 #endif //-USE_LUA_STUDIO
 }
 
+void mcp_lua_profiler_close(lua_State* L);
+void mcp_lua_profiler_open(lua_State* L);
+
 CScriptStorage::~CScriptStorage()
 {
 	if (m_virtual_machine)
+	{
+		mcp_lua_profiler_close(m_virtual_machine);
 		lua_close(m_virtual_machine);
+	}
 }
 
 extern int luaopen_lua_extensions(lua_State* L, bool IsDebug = false);
@@ -390,8 +398,13 @@ BOOL lua_use_functor_cache = FALSE;
 void CScriptStorage::reinit()
 {
 	if (m_virtual_machine)
+	{
+		mcp_load_timeline::scope lt_close("lua_close");
+		mcp_lua_profiler_close(m_virtual_machine);
 		lua_close(m_virtual_machine);
-	
+	}
+	mcp_load_timeline::scope lt_new("lua_new_state_libs");
+
 #ifdef USE_GSC_MEM_ALLOC
     m_virtual_machine = lua_newstate(lua_alloc, NULL);
 #else
@@ -470,6 +483,7 @@ void CScriptStorage::reinit()
 		file_header = file_header_new; //AVO: I get fatal crash at the start if this is used
 	else
 		file_header = file_header_old;
+	mcp_lua_profiler_open(m_virtual_machine);
 }
 
 void CScriptStorage::DebuggerAttach()
@@ -781,6 +795,7 @@ bool CScriptStorage::load_buffer(lua_State* L, LPCSTR caBuffer, size_t tSize, LP
 //#ifdef DEBUG
 		if (Core.isDebug()) print_output(L,caScriptName,l_iErrorCode);
 //#endif //-DEBUG
+		mcp_script_error(L, "load", caScriptName);
 		on_error(L);
 		return (false);
 	}
@@ -1043,6 +1058,7 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 //#ifdef DEBUG
 		if (Core.isDebug()) print_output(lua(),caScriptName,l_iErrorCode);
 //#endif
+		mcp_script_error(lua(), "load", caScriptName);
 		on_error(lua());
 		lua_settop(lua(), start);
 		return (false);

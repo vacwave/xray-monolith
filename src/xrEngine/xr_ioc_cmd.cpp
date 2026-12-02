@@ -17,6 +17,7 @@
 #include "xr_object.h"
 #include "MonitorList.h"
 #include "renderdoc_integration.h"
+#include "mcp_load_timeline.h"
 
 xr_token* vid_quality_token = NULL;
 
@@ -508,6 +509,8 @@ public:
 			Log("! Can't start game without client. Arguments: '%s'.", args);
 			return;
 		}
+		if (!xr_strlen(op_demo))
+			mcp_load_timeline::request(strstr(op_server, "/new") ? "new_game" : strstr(op_server, "/load") ? "load" : "level_change");
 		if (g_pGameLevel)
 			Engine.Event.Defer("KERNEL:disconnect");
 
@@ -654,6 +657,10 @@ public:
 		u32 prev_mode = g_screenmode;
 		CCC_Token::Execute(args);
 
+		// Exclusive fullscreen would take over the display: silent runs use borderless
+		if (g_screenmode == 2 && Device.IsSilent())
+			g_screenmode = 1;
+
 		if (!Device.b_is_Ready)
 			return;
 
@@ -687,12 +694,7 @@ public:
 			}
 		}
 
-		RECT winRect;
-		GetClientRect(Device.m_hWnd, &winRect);
-		Device.clientWidth = winRect.right;
-		Device.clientHeight = winRect.bottom;
-		MapWindowPoints(Device.m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
-		ClipCursor(&winRect);
+		Device.UpdateClientRect();
 	}
 };
 //-----------------------------------------------------------------------

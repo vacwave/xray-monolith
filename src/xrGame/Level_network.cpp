@@ -21,6 +21,7 @@
 #include "../xrNetServer/NET_AuthCheck.h"
 #include "script_attachment_manager.h"
 #include "../xrphysics/physicscommon.h"
+#include "../xrEngine/mcp_load_timeline.h"
 extern ENGINE_API bool g_dedicated_server;
 
 const int max_objects_size = 2 * 1024;
@@ -34,6 +35,7 @@ void CLevel::remove_objects()
 	if (!IsGameTypeSingle()) Msg("CLevel::remove_objects - Start");
 	BOOL b_stored = psDeviceFlags.test(rsDisableObjectsAsCrows);
 
+	mcp_load_timeline::scope lt_loop("objects_destroy_loop");
 	int loop = 5;
 	while (loop)
 	{
@@ -73,6 +75,7 @@ void CLevel::remove_objects()
 		}
 	}
 
+	lt_loop.close();
 	delete_data(m_script_attachments);
 	BulletManager().Clear();
 	ph_commander().clear();
@@ -85,12 +88,18 @@ void CLevel::remove_objects()
 	g_b_ClearGameCaptions = true;
 
 	if (!g_dedicated_server)
+	{
+		mcp_load_timeline::scope lt_gc("lua_full_gc");
 		ai().script_engine().collect_all_garbage();
+	}
 
 	stalker_animation_data_storage().clear();
 
 	VERIFY(Render);
-	Render->models_Clear(FALSE);
+	{
+		mcp_load_timeline::scope lt_models("models_clear");
+		Render->models_Clear(FALSE);
+	}
 
 	Render->clear_static_wallmarks();
 
@@ -127,6 +136,7 @@ void CLevel::net_Stop()
 
 	if (CurrentGameUI())
 	{
+		mcp_load_timeline::scope lt("ui_dialogs_pda_reset");
 		CurrentGameUI()->HideShownDialogs();
 		CurrentGameUI()->GetPdaMenu().Reset();
 	}
@@ -152,16 +162,23 @@ void CLevel::net_Stop()
 	else if (IsDemoSave() && !IsDemoInfoSaved())
 		SaveDemoInfo();
 
-	remove_objects();
+	{
+		mcp_load_timeline::scope lt("remove_objects");
+		remove_objects();
+	}
 
 	//WARNING ! remove_objects() uses this flag, so position of this line must e here ..
 	game_configured = FALSE;
 
-	IGame_Level::net_Stop();
-	IPureClient::Disconnect();
+	{
+		mcp_load_timeline::scope lt("client_disconnect");
+		IGame_Level::net_Stop();
+		IPureClient::Disconnect();
+	}
 
 	if (Server)
 	{
+		mcp_load_timeline::scope lt("server_destroy_alife");
 		Server->Disconnect();
 		xr_delete(Server);
 	}
@@ -171,7 +188,10 @@ void CLevel::net_Stop()
     Device.LuaGCDebug.clear();
 
 	if (!g_dedicated_server)
+	{
+		mcp_load_timeline::scope lt("lua_full_gc");
 		ai().script_engine().collect_all_garbage();
+	}
 
 #ifdef DEBUG
 	show_animation_stats		();

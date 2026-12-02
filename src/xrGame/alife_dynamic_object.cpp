@@ -18,6 +18,7 @@
 #include "xrServer.h"
 #include "level.h"
 #include "map_manager.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 void CSE_ALifeDynamicObject::on_spawn()
 {
@@ -38,6 +39,7 @@ void CSE_ALifeDynamicObject::on_register()
 	if (!alife().graph().level().object(object->ID, true))
 		clear_client_data();
 
+    mcp_load_timeline::scope lt("on_register_callback_lua");
     ::luabind::functor<void> funct;
     if (ai().script_engine().functor("_G.CSE_ALifeDynamicObject_on_register", funct))
         funct((u16)ID);

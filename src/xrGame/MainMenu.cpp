@@ -16,6 +16,7 @@
 #include "gamespy/CdkeyDecode/cdkeydecode.h"
 #include "string_table.h"
 #include "../xrCore/os_clipboard.h"
+#include "../xrEngine/mcp_load_timeline.h"
 
 #include "DemoInfo.h"
 #include "DemoInfo_Loader.h"
@@ -69,9 +70,19 @@ CMainMenu::CMainMenu()
 	m_startDialog = NULL;
 	m_screenshotFrame = u32(-1);
 	g_pGamePersistent->m_pMainMenu = this;
-	if (Device.b_is_Ready) OnDeviceCreate();
-	ReadTextureInfo();
-	CUIXmlInit::InitColorDefs();
+	if (Device.b_is_Ready)
+	{
+		mcp_load_timeline::scope lt("on_device_create");
+		OnDeviceCreate();
+	}
+	{
+		mcp_load_timeline::scope lt("ui_texture_descr_xml");
+		ReadTextureInfo();
+	}
+	{
+		mcp_load_timeline::scope lt("ui_color_defs_xml");
+		CUIXmlInit::InitColorDefs();
+	}
 	g_btnHint = NULL;
 	g_statHint = NULL;
 	m_deactivated_frame = 0;
@@ -98,6 +109,7 @@ CMainMenu::CMainMenu()
 
 	if (!g_dedicated_server)
 	{
+		mcp_load_timeline::scope lt("hints_message_boxes_xml");
 		g_btnHint = xr_new<CUIButtonHint>();
 		g_statHint = xr_new<CUIButtonHint>();
 		//m_pGameSpyFull					= xr_new<CGameSpy_Full>();
@@ -187,6 +199,7 @@ void CMainMenu::Activate(bool bActivate)
 
 	if (g_dedicated_server && bActivate) return;
 
+	mcp_load_timeline::scope lt(bActivate ? "main_menu_activate" : "main_menu_deactivate");
 	//Discord
 	discord_gameinfo.mainmenu = bActivate;
 
@@ -229,7 +242,10 @@ void CMainMenu::Activate(bool bActivate)
 			CCameraManager::ResetPP();
 		}
         else
+        {
+            mcp_load_timeline::scope lt_mem("stat_memory");
             Console->Execute("stat_memory");
+        }
 
 		Device.seqRender.Add(this, 4); // 1-console 2-cursor 3-tutorial
 
@@ -298,7 +314,11 @@ bool CMainMenu::ReloadUI()
 			m_startDialog->HideDialog();
 		CleanInternals();
 	}
-	DLL_Pure* dlg = NEW_INSTANCE(TEXT2CLSID("MAIN_MNU"));
+	DLL_Pure* dlg;
+	{
+		mcp_load_timeline::scope lt("main_menu_dialog_create");
+		dlg = NEW_INSTANCE(TEXT2CLSID("MAIN_MNU"));
+	}
 	if (!dlg)
 	{
 		m_Flags.set(flActive | flNeedChangeCapture,FALSE);
@@ -308,6 +328,7 @@ bool CMainMenu::ReloadUI()
 	m_startDialog = smart_cast<CUIDialogWnd*>(dlg);
 	VERIFY(m_startDialog);
 	m_startDialog->m_bWorkInPause = true;
+	mcp_load_timeline::scope lt("main_menu_dialog_show");
 	m_startDialog->ShowDialog(true);
 
 	m_activatedScreenRatio = (float)Device.dwWidth / (float)Device.dwHeight > (UI_BASE_WIDTH / UI_BASE_HEIGHT + 0.01f);
@@ -560,6 +581,8 @@ extern u32 g_screenmode;
 
 void CMainMenu::OnDeviceCreate()
 {
+	if (Device.IsSilent())
+		return;
 	RECT winRect;
 	GetClientRect(Device.m_hWnd, &winRect);
 	MapWindowPoints(Device.m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
@@ -626,7 +649,10 @@ void CMainMenu::SwitchToMultiplayerMenu()
 void CMainMenu::DestroyInternal(bool bForce)
 {
 	if (m_startDialog && ((m_deactivated_frame < Device.dwFrame + 4) || bForce))
+	{
+		mcp_load_timeline::scope lt("main_menu_dialog_destroy");
 		xr_delete(m_startDialog);
+	}
 }
 
 void CMainMenu::OnNewPatchFound(LPCSTR VersionName, LPCSTR URL)

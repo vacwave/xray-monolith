@@ -12,6 +12,7 @@
 #include "xr_object.h"
 #include "feel_sound.h"
 #include "shader_bus.h"
+#include "mcp_load_timeline.h"
 
 #include "../xrCore/profiler.h"
 
@@ -96,14 +97,13 @@ bool IGame_Level::Load(u32 dwNum)
 	xrCriticalSectionGuard guard(&lloadcs);
 	if (bReady) return TRUE;
 	extern xr_task_group prefetch_task;
-#if XRCORE_PROFILER == PROFILER_OPTICK
 	{
+		mcp_load_timeline::scope lt("wait_prefetch_task");
+#if XRCORE_PROFILER == PROFILER_OPTICK
 		PROF_EVENT("IGame_Level::Load prefetch wait", PROF_CAT(Wait));
+#endif
 		prefetch_task.wait();
 	}
-#else
-	prefetch_task.wait();
-#endif
 	//SECUROM_MARKER_PERFORMANCE_ON(10)
 
 	// Initialize level data
@@ -127,7 +127,10 @@ bool IGame_Level::Load(u32 dwNum)
 	// CForms
 	// g_pGamePersistent->LoadTitle ("st_loading_cform");
 	g_pGamePersistent->LoadTitle();
-	ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
+	{
+		mcp_load_timeline::scope lt("cform_load");
+		ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
+	}
 	//Sound->set_geometry_occ ( &Static );
 	Sound->set_geometry_occ(ObjectSpace.GetStaticModel());
 	Sound->set_handler(_sound_event);
@@ -140,11 +143,15 @@ bool IGame_Level::Load(u32 dwNum)
 		g_hud = (CCustomHUD*)NEW_INSTANCE(CLSID_HUDMANAGER);
 
 	// Render-level Load
-	Render->level_Load(LL_Stream);
+	{
+		mcp_load_timeline::scope lt("render_level_load");
+		Render->level_Load(LL_Stream);
+	}
 	// tscreate.FrameEnd ();
 	// Msg ("* S-CREATE: %f ms, %d times",tscreate.result,tscreate.count);
 
 	// Objects
+	mcp_load_timeline::scope lt("environment_mods_objects_load");
 	g_pGamePersistent->Environment().mods_load();
 	R_ASSERT(Load_GameSpecific_Before());
 	Objects.Load();
