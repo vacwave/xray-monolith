@@ -10,8 +10,8 @@ Status of every fix made before the 2026-11-28 clean rebase. Old commits exist o
 ## Kept inside the MCP commit (must stay)
 - log.cpp empty logger-queue pop guard; r__screenshot.cpp + R4 DoAsyncScreenshot fix; xr_ioc_cmd.h null-tokens guard.
 
-## TEMPORARY local commits (overnight 12-01, user decides on PRs; never pushed)
-Newest build with all = bin_mcp\AnomalyDX11AVX_tmp5.exe (data: perf-baseline\overnight-2026-11-30\log.md). Each is small and independent.
+## Removed local commits (dropped in the 12-02 rebuild, kept in refs/keep/dev-mt-mcp-pre-1202; user decides on PRs; never pushed)
+12-02 rebuild = upstream/dev-mt + upstream/dev + #915 + MCP only. Cherry-pick a hash from refs/keep/dev-mt-mcp-pre-1202 to re-apply (data: perf-baseline\overnight-2026-11-30\log.md; tmp5 exe deleted). Each is small and independent.
 - 4490e564c A8R8G8B8 DDS: PR opened 12-01 (#914; 4dda1a736 on dev). 4096x2048 70-78 -> ~11.5 ms offline incl. the swap (not 92 -> 5); in game 111 -> 40 ms, one run. Review: 924 D3DX11 comparisons equal (2D, cube, staging, LOD). GAMMA winning loose files: 424 BGRA (271 2D, 153 cubes, only 13 with >= 1 Mpx faces), 6 24-bit, 0 X8R8G8B8, 49 small unaligned BC: not worth extending. LoadInfo.Format = B8G8R8A8 is slower (136-151 ms). DX10 (R3) and D3DX LOD filtering untouched. HDR irrelevant.
 - 94136da95 LoadEnd: no heap-walk memory stats (log loses `phase cmem` + stat_memory after a load; command, menu and crash stats stay) and 3f6f64b10 dxml_core findElement parses once: DONE 12-01, no PR yet, maybe later (user). Check both apply to upstream/dev first.
 - 4ed9b9106 specific_character: shared data pointer cached per item. daadd3f36 spawn ini reused. 52134f131 A-Life objects in an id array (new writers of m_objects must update m_objects_by_id). Together with 5bb97a1c6 NPC create -65-70 % in GAMMA, -55-60 % vanilla (bench.lua).
