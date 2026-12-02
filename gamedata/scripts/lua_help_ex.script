@@ -178,8 +178,10 @@
     globals {
         string dik_to_keyname(number dik, boolean localize)
         int get_modded_exes_version() // Returns modded exes version in integer format
-        table get_string_table() // Returns all translated strings in [string id] = string text format 
+        table get_string_table() // Returns all translated strings in [string id] = string text format
         player_hud* get_player_hud()
+        void set_sound_ai_range(number snd_type, float min_m, float max_m) // Global per-type clamp of the AI reach a sound takes at emitter start: reach = clamp(file max_ai_dist x snd_max_ai_distance_multiplier, min_m, max_m), keyed by the exact play-time type (snd_type.weapon_reload, snd_type.item_use, snd_type.monster_step...). A side <= 0 leaves that side alone, both <= 0 removes the entry. One value feeds the hearing query radius, every listener's cutoff and the power curve. Not serialized, set once per session.
+        void clear_sound_ai_ranges() // Drops every set_sound_ai_range entry, back to the file values.
 
         // MT only
         string active_tutorial_name()
@@ -207,6 +209,8 @@
         void iterate_level_objects_of_clsid(number script_clsid, function(se_obj)) -- walks actor's current-level CSE registry filtered by m_script_clsid; functor returns true to stop early; must not release the currently iterated entity
         void force_update() -- forces an immediate alife scheduled update cycle
         number objects_per_update() -- current scheduled-update object budget, as last set by set_objects_per_update (initially alife.ltx [alife] objects_per_update)
+        void set_scheduled_time_limit(number microseconds) -- Max time a scheduled update keeps updating objects, 0 = off.
+        number scheduled_time_limit() -- current scheduled update time limit in microseconds, 0 = off (initially alife.ltx [alife] scheduled_time_limit)
         cse_abstract create_on_level(string section, string level_name, Fvector position, number level_vertex_id = nil) -- create(section, position, lvid, gvid) with the ids derived: exact on the current level; elsewhere the level's nearest game vertex and level_vertex_id or that vertex's own level vertex, re-snapped to position when the level loads; nil (logged) when the level is not in the game graph
     }
 
@@ -224,6 +228,26 @@
         // part = 0 item and both arms, 1 left arm/hand, 2 right arm/hand.
         // time is normalized (0..1); a nonzero set_time overrides it with seconds.
         void set_part_cycle_time(number part, number time, number set_time)
+
+        // HUD hands, script motions and blend anms
+        void set_hud_motion_freelook(number hand, bool keep) // hand 0 right, 1 left, 2 both, keep lets freelook stay active while that script motion plays and blends out
+        void set_hud_sway(number hand, number hands, number item, number own) // hand 0 right, 1 left, 2 both, weights of at least 0 for the hands hud, held item and own section sway values of a kept hand, normalised over the sources present, hands values when none is
+        void set_hud_sway_section(number hand, string section) // hand 0 right, 1 left, 2 both, own sway section read with the hip inertion_* and strafe_* keys of a weapon hud section
+        void clear_hud_sway(number hand) // hand 0 right, 1 left, 2 both, drops the weights and own section, a held item then lends its sway and empty hands sway on the hands hud values
+        bool hud_motion_exists(string section, string anm_name) // true when the section defines the motion and the loaded hands model has that cycle
+        number hud_motion_blocked_reason() // 0 nothing blocks, 1 right item pending, 2 right item boring, 3 left item pending, 4 left item boring, 5 a script motion already plays
+        number hud_motion_part() // 0 right, 1 left, 2 both for the script motion playing now, nil when none plays
+        bool hud_needs_blend(number part) // part 0 right, 1 left, true when that hand wants a blend anm this frame
+        void stop_hud_anm_fade(string name, bool bForce, number fade_ms) // fades the layer out over fade_ms milliseconds, a true bForce cuts the layer at once with no fade
+        function hud_anm_state(string name) -> bool found, bool active, number blend // blend runs 0 to 1, found is false when no layer carries that name
+        bool hud_anm_exists(string name) // true when the anm file is found under $level$ or $game_anims$
+        game_object hud_attached_item(number slot) // slot 0 right hand, 1 left hand, 2 scope, nil when the slot is empty
+        void set_hud_offset(number part, number x, number y, number z, number pitch, number yaw, number roll, number blend_ms) // part 0 right, 1 left, 2 both, position in metres, angles in degrees with the aim_hud_offset_rot signs, eased in over blend_ms milliseconds. Unlike hud_adjust.set_hud_offset it leaves the item's hands offsets alone and moves the hand on top of them
+        void clear_hud_offset(number part, number blend_ms) // part 0 right, 1 left, 2 both, eases the offset back out over blend_ms milliseconds
+        void set_blend_move_anims_override(bool mode) // true forces the movement blend anms on, false forces them off, nil returns control to the console flag
+        bool get_blend_move_anims() // the movement blend anm state in effect, override included
+        bool set_bare_hands(string section) // hud section idled when both hands are empty, nil clears it, false when the section is missing or has no anm_idle on the hands model
+        string get_bare_hands() // the bare hands section, nil when none is set
 
         bool model_prefetched(string name)
         table list_lanims() // light-animations
@@ -257,6 +281,8 @@
     get_player_hud() {
         void set_hands(string section)
         void reset_hands()
+        string section_name() // the hud section currently loaded, empty string when none is
+        bool set_hands_visuals(string right_visual, string left_visual) // swaps the hand models inside the loaded section, left falls back to the right visual when empty, false when a visual is missing, is not animated, or lacks the bones the hud binds
     }
 
     namespace ActorMenu {
@@ -779,6 +805,10 @@
         //    }
         //    level.add_bullet(t)
 
+        // Actor freelook
+        number actor_freelook_state() // 0 disabled, 1 enabling, 2 enabled, 3 disabling
+        number actor_freelook_yaw_split() // signed radians between the body yaw and the camera yaw
+
         // Script Attachments
         function add_attachment(string, string)
         function get_attachment(string)
@@ -1126,6 +1156,10 @@
 
         // Stalker and Monster
         function invalidate_restrictions()
+        void set_sound_threshold_floor(float value) // Stalkers. Per-object floor of the sound-memory keep threshold (the m_stalker.ltx sound_threshold the live value decays back to after each sound); the live value resets to it on set. A sound is kept when power x type factor >= the live threshold. Not serialized, re-set on spawn (net_Spawn re-reads the ltx).
+        void set_sound_factor(number snd_type, float factor) // Stalkers. Per-object override of one sound_perceive_section factor, picked by the family bit of snd_type (snd_type.weapon, item, monster, anomaly, world), multiplied into the power before the keep compare. Not serialized, re-set on spawn.
+        void restore_hearing() // Stalkers. Re-reads sound_threshold and the five factors from the object's own section and resets the live threshold to the floor.
+        float get_sound_threshold() // Stalkers. The live keep threshold the next sound is compared against (rises to the last kept power, decays back to the floor). -1 on a non-monster.
         void set_vision_speed(float factor) // Per-object vision-speed factor multiplied into get_visible_value on top of the ai_vision_speed_boost cvar. 1.0 = vanilla, higher spots faster, negative clamps to 0. Persists while online; re-set on spawn (memory manager is rebuilt when the NPC comes back online).
         void set_visible_enemy_bias(float actor_bias, float npc_bias) // Per-object override of the enemy-selection bias toward whoever can see the NPC. actor_bias replaces the default 900 subtracted when the actor sees this NPC. npc_bias replaces the default 300 for another NPC that sees it. Each arg is independent, a negative one keeps that side vanilla (900 / 300). 0 removes the pull. Not serialized, re-set on spawn.
         void set_hit_redirect(float max, float falloff) // Per-object bonus toward the last attacker in enemy selection, replacing the flat CQB step. max < 0 keeps vanilla. max >= 0 subtracts max*(1 - d2/falloff^2) from the attacker cost within falloff metres, so a close attacker is prioritised and a distant one fades to 0. The victim turns toward the shooter without a forced sighting. Not serialized, re-set on spawn.
@@ -1141,6 +1175,10 @@
         
         // CBaseMonster - rear-strike lever. Default = exact vanilla; not serialized, re-apply on net_spawn.
         void set_monster_melee_strike(string anim_left, string anim_right, float rear_arc_deg) // Arms the dormant rear-strike component (CControlMeleeJump, registered for every species but inert without motions): with the enemy in the rear cone under 4m the monster spin-strikes left or right, rate-limited 500-1000ms. rear_arc_deg sizes that cone (the enemy must sit beyond 180 - arc/2 degrees off the front); <= 0 keeps 120. Pass the model's own strike motions; an unknown motion name stays invalid and the component keeps refusing. Damage comes from the motions' attack_params rows - a motion without a row deals the first row's numbers, so supply motions that have rows.
+
+        // CBaseMonster - hearing cap. Default = exact vanilla; not serialized, re-apply on net_spawn.
+        void set_max_hear_dist(float dist) // Per-instance override of the species max_hear_dist cap checked in feel_sound_new; < 0 restores the species value.
+        void restore_max_hear_dist() // Drops the per-instance cap.
         
         // CBaseMonster - FSM and combat-state readers. All return -1 / false on a non-monster object.
         number get_monster_state() // Deepest resolved FSM state id (EMonsterState) via StateMan->get_state_type(): recurses into the current substate, so an attacking monster reports the substate it runs (e.g. Attack_Run, Attack_Melee), not just eStateAttack. eStateUnknown while no state is active.
