@@ -141,7 +141,19 @@ two loads (fake_start, then the level). In game: other level -> level change; po
 actor there (snapped to the nearest AI node if off the map; snap=False: the exact point, result `exact`
 {on_ai_map, node_dy} - off the map it may be inside geometry or fall). faction in game only switches the actor's
 community in place. cvars: console commands applied after arrival (e.g. ["g_god on"]).
-Unknown level/faction -> error listing the valid ones. Result: level, position, faction, load_s, notes.
+Unknown level/faction -> error listing the valid ones. Result: level, position, faction, load_s, load_ms, notes.
+
+Load times (game_teleport, game_changelevel, game_load, game_launch load): load_s = supervisor wall clock around
+the wait (polled once per second, so ~1 s resolution). load_ms = the engine's own measurement of the call's loads
+(load_timeline events: load request or begin -> first playable frame, the level-load finish step included), 0.1 ms
+resolution, summed over the call's loads; 0.0 when the call loaded nothing (position only). loads = one entry per
+load when there were several (new game: fake_start then the level): [{kind (new_game/load/level_change), level,
+end (null = reached a playable frame; next_load = ended by the next load), ms}]. The engine timeline ends at the
+first playable frame, after the precache frames that still run when the actor is already in control (GAMMA: ~8-9 s
+more), so these tools wait for it (up to 120 s, within their timeout) before returning. load_ms_note is set
+when the timeline is missing or incomplete: null load_ms when none arrived (an engine that has sent no timeline
+since launch is waited for only 0.5 s), "partial: ..." when only earlier loads of the call arrived (timeline
+dropped by the engine, game exited, wait over). The full timelines: game_events(types=['load_timeline']).
 
 ## game_changelevel
 
@@ -152,7 +164,7 @@ stand in its trigger): the changer's own destination (game/level vertex, positio
 (autosave first). changer: object id, object name, or destination level name (several -> the nearest enabled; noted).
 No match -> {error: NoChanger, changers: [id, name, dest_level, enabled, distance]}. A disabled changer ->
 {error: LevelLocked, reason, changer} without changing level; override=True changes anyway. Returns once the
-actor is in control on the new level: level, position, from_level, changer used, load_s.
+actor is in control on the new level: level, position, from_level, changer used, load_s, load_ms (see game_teleport).
 
 ## game_save
 
@@ -170,7 +182,7 @@ Errors: main menu without a game, loading, actor dead.
 
 Load save `name` (from game_saves) from the main menu or a running game, also while the actor is dead; returns
 once the actor is in control on the loaded level (same check as game_teleport): level, position, money, health,
-load_s, via. Missing save -> error listing the saves. If the game dies during the load the result has loaded=false,
+load_s, load_ms (see game_teleport), via. Missing save -> error listing the saves. If the game dies during the load the result has loaded=false,
 the crash record and, when the log shows skipped objects ("Can't create entity"), missing_sections: the save was
 made with mods whose sections this game does not have. Timeout -> error; the load may still finish later.
 

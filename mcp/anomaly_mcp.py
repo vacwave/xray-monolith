@@ -1527,9 +1527,11 @@ class EventBuffer:
         self.lock = threading.Lock()
         self.filling = False
         self.seen = {}  # consumer -> last seq it reported
+        self.load_timelines = False  # a load_timeline event ever arrived (the engine has load timelines)
 
     def merge(self, evs, first_seq=None, since=None):
         with self.lock:
+            self.load_timelines = self.load_timelines or any(e.get("type") == "load_timeline" for e in evs)
             if first_seq is not None and since is not None and first_seq > since + 1:
                 self.lost += first_seq - since - 1 - sum(1 for e in self.items if since < e["seq"] < first_seq)
             m = {e["seq"]: e for e in self.items}
@@ -1558,6 +1560,8 @@ class EventBuffer:
                 self.filling, gap = True, self.last_seq
             self.items.append(e)
             self.last_seq = seq
+            if e.get("type") == "load_timeline":
+                self.load_timelines = True
         if e.get("type") == "script_error":
             d = e.get("data") or {}
             log.info("[%s] script error (%s): %s", inst.id, d.get("kind"), (d.get("message") or "")[:200])
@@ -1834,6 +1838,55 @@ def tp_wait(inst, want_level, deadline):
         time.sleep(1)
 
 
+# Engine load times: every load (request or load begin -> first playable frame, LoadEnd included) ends in a
+# load_timeline event (xrEngine/mcp_load_timeline.cpp); `end` is set when a load did not reach a playable frame itself
+# (next_load: a new game's fake_start). The first playable frame comes after the 58 precache frames, which run after
+# tp_wait already sees the actor (GAMMA: ~8-9 s later). Dropped timelines send no event, only a log line.
+LT_WAIT_S = 120  # max wait for the timeline after the tool's own wait (also bounded by the tool's deadline)
+
+
+def lt_wait(inst, ev_since, log_since, level, deadline):
+    """Result fields (lt_result) from the load_timeline events after seq ev_since, startup excluded; waits for one that
+    reached a playable frame (no end) on `level`."""
+    t0 = time.time()
+    known = inst.events.load_timelines  # this engine sends them (the startup timeline arrived)
+    end = min(deadline, t0 + (LT_WAIT_S if known else 0.5))
+    note = None
+    while True:
+        evs = [e for e in inst.events.select(ev_since, ["load_timeline"])
+               if (e.get("data") or {}).get("kind") != "startup"]
+        last = (evs[-1].get("data") or {}) if evs else {}
+        if evs and not last.get("end") and (not level or last.get("level") == level):
+            return lt_result(evs)
+        for seq, line, _ in inst.lines(since=log_since):
+            log_since = seq
+            if "[load_timeline]" in line and "timeline dropped" in line:
+                note = "the engine dropped a load timeline: " + line.split("[load_timeline]", 1)[1].strip()
+        if note or inst.dead or time.time() > end:
+            break
+        time.sleep(0.1)
+    if note is None:
+        note = ("the game exited" if inst.dead else
+                f"no finished load timeline for {level} within {time.time() - t0:.0f} s" if known else
+                "this engine has sent no load_timeline event (old build?)")
+    return lt_result(evs, note)
+
+
+def lt_result(evs, note=None):
+    """Result fields: load_ms (engine total of the call's loads), loads (each load when more than one), load_ms_note."""
+    evs = sorted({e["seq"]: e for e in evs}.values(), key=lambda e: e["seq"])
+    if not evs:
+        return {"load_ms": None, "load_ms_note": note}
+    loads = [{"kind": d.get("kind"), "level": d.get("level"), "end": d.get("end"), "ms": d.get("total_ms")}
+             for d in ((e.get("data") or {}) for e in evs)]
+    out = {"load_ms": round(sum(l["ms"] or 0 for l in loads), 1)}
+    if len(loads) > 1:
+        out["loads"] = loads
+    if note:
+        out["load_ms_note"] = f"partial: {note}"
+    return out
+
+
 def teleport(inst, faction, level, position, cvars, timeout, snap=True):
     t0 = time.time()
     deadline = t0 + timeout
@@ -1846,11 +1899,13 @@ def teleport(inst, faction, level, position, cvars, timeout, snap=True):
     if err:
         raise ValueError(err)
     notes, load_s, fac_set, exact = [], 0.0, None, None
+    lt_mark, lt_level = None, None  # (event seq, log seq) before the first load; the level of the last load
     if mode == "menu":
         faction = faction or "stalker"
         level = level or loc_level
         if not level:
             raise ValueError(f"faction {faction} has no start location; give a level")
+        lt_mark = (inst.events.last_seq, inst.last_seq)
         kit, money = tp_exec(inst, TP_NEWGAME, fac=faction, loc=loc or None)
         notes.append(f"new game as {faction}: {kit} kit items, {money} RU, story mode " +
                      ("off" if faction == "zombied" else "on"))
@@ -1861,13 +1916,14 @@ def teleport(inst, faction, level, position, cvars, timeout, snap=True):
         else:
             tp_wait(inst, "fake_start", deadline)
         load_s += time.time() - t
-        cur_level = level if loc else "fake_start"
+        cur_level = lt_level = level if loc else "fake_start"
     else:
         if faction and faction != cur_fac:
             fac_set = faction
             notes.append(f"in-game faction change: community {cur_fac} -> {faction} in place (inventory, story and "
                          "relations untouched); for a clean start as a faction use game_restart, then game_teleport")
     if level and level != cur_level:
+        lt_mark = lt_mark or (inst.events.last_seq, inst.last_seq)
         how = tp_exec(inst, TP_GOTO, lvl=level, pos=position)
         if how[0] == "error":
             raise RuntimeError(how[1])
@@ -1875,6 +1931,7 @@ def teleport(inst, faction, level, position, cvars, timeout, snap=True):
         t = time.time()
         tp_wait(inst, level, deadline)
         load_s += time.time() - t
+        lt_level = level
     if position is not None:
         placed = tp_exec(inst, ("" if snap else "local NOSNAP = true ") + TP_PLACE, pos=position)
         if placed[0] == "error":
@@ -1893,8 +1950,9 @@ def teleport(inst, faction, level, position, cvars, timeout, snap=True):
         res = inst.call("console.exec", {"cmd": cmd}, timeout=30)
         lines, _ = bound(res.get("lines", []), keep="head", max_chars=2000)
         applied.append({"cmd": cmd, "lines": lines})
+    lt = lt_wait(inst, *lt_mark, lt_level, deadline) if lt_mark else {"load_ms": 0.0}  # no load: position only
     return {"instance": inst.id, "level": lvl, "position": [float(c) for c in pos.split(",")], "faction": fac,
-            "pda": pda or None, "money": int(float(money)), "load_s": round(load_s, 1),
+            "pda": pda or None, "money": int(float(money)), "load_s": round(load_s, 1), **lt,
             "total_s": round(time.time() - t0, 1), "cvars": applied or None, "notes": notes or None,
             **({"exact": exact} if exact else {})}
 
@@ -1989,13 +2047,15 @@ def changelevel(inst, changer, override, timeout):
     from_level = inst.call("lua.exec", {"code": CL_WHERE}, timeout=10)["results"][0]
     dest = "{%s}" % ",".join(repr(float(v)) for v in
                              (*c["dest_position"], *c["dest_direction"], c["dest_level_vertex"], c["dest_game_vertex"]))
+    ev_mark, log_mark = inst.events.last_seq, inst.last_seq
     inst.call("lua.exec", {"code": CL_GO.replace("@DEST@", dest)}, timeout=30)
     t = time.time()
     tp_wait(inst, c["dest_level"], t0 + timeout)
     load_s = time.time() - t
     lvl, pos = inst.call("lua.exec", {"code": CL_WHERE}, timeout=10)["results"][:2]
+    lt = lt_wait(inst, ev_mark, log_mark, c["dest_level"], t0 + timeout)
     return {"instance": inst.id, "level": lvl, "position": [float(v) for v in pos.split(",")], "from_level": from_level,
-            "changer": used, "load_s": round(load_s, 1), "total_s": round(time.time() - t0, 1),
+            "changer": used, "load_s": round(load_s, 1), **lt, "total_s": round(time.time() - t0, 1),
             "notes": notes or None}
 
 
@@ -2203,6 +2263,7 @@ def load_wait(inst, name, ev_since, log_since, deadline, t0, want_level=None):
         level = (lv.get("data") or {}).get("level")
         sl_event(inst, ["actor_spawned"], lv["seq"], lambda d: True, deadline, "actor_spawned event")
         tp_wait(inst, level, deadline)
+        load_s = time.time() - t0
     except Exception as e:
         if inst.dead or inst.crash:
             return load_crash(inst, name, log_since, t0)
@@ -2217,9 +2278,10 @@ def load_wait(inst, name, ev_since, log_since, deadline, t0, want_level=None):
                                ": it may finish later (watch game_state), or use game_stop / game_restart") from None
         raise
     st, _ = sl_exec(inst, SL_STATE)
+    lt = lt_wait(inst, ev_since, log_since, level, deadline)
     out = {"instance": inst.id, "name": name, "loaded": True, "level": st[1],
            "position": [float(c) for c in st[2].split(",")], "money": int(float(st[3])), "health": float(st[4]),
-           "load_s": round(time.time() - t0, 1)}
+           "load_s": round(load_s, 1), **lt}
     if want_level and want_level != st[1]:
         out["note"] = f"save header says level {want_level}"
     secs = missing_entities(inst, log_since)
