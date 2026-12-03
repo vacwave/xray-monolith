@@ -238,9 +238,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
             {
                 pTextures = packet.pTextures;
                 RCache.set_Textures(pTextures);
-                // dynamic geometry re-applies it after apply_object below
-                if (static_geometry)
-                    RImplementation.apply_lmaterial();
+                RImplementation.apply_lmaterial();
             }
 
 			auto& item = packet.item;
