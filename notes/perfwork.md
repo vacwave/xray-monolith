@@ -1,4 +1,4 @@
-﻿# Performance work: method, facts, gotchas
+# Performance work: method, facts, gotchas
 Per-fix status and commits: `fixes.md`. Open ideas from the last profiling run: `perf-ideas.md`. Rules for perf goals: auto-memory perf-goal-rules.
 
 ## Benchmark protocol
@@ -9,7 +9,8 @@ Per-fix status and commits: `fixes.md`. Open ideas from the last profiling run: 
 - `performancetest` starts with the tutorial_sleep sequencer active: `game.stop_tutorial()` after load.
 - Load timing: `game_launch(keep_shader_cache=true)`, discard run 0 (cold cache), phases from main-thread markers anchored to the `Game started:` log line. MCP deletes the shader cache every launch by default (GAMMA menu 22.5 s warm vs 25.5 s cold).
 - Baselines (11-21/25, for scale only): plain ~270 fps / 3.7 ms, GAMMA ~130 fps / 7.7 ms; GAMMA start -> menu ~30 s (FS init 15 s = usvfs), new game ~34 s, save load ~19 s; plain 4.8 / 10.1 / 5.7 s.
-- Bar baseline 12-02 (rebuild, no local perf fixes): plain 229 fps idle / 4.4 ms, GAMMA perf_rostok 141 fps / 7.1 ms (main Lua 1.4, GC 1.8 ms), 0 frames >33 ms in either; GAMMA NPC spawn hitch 69 ms (Lua 45). Data `perf-baseline/bar-2026-12-02/summary.md`.
+- Bar baseline 12-02: plain 229 fps / 4.4 ms, GAMMA perf_rostok 141 fps / 7.1 ms (data `perf-baseline/bar-2026-12-02/`).
+- 4K baselines 12-02 (RTX 2080 Super, GAMMA default preset, Rostok street; saves perf_rostok_4k_minpop (gamma-1) / perf_rostok_4k_vanilla (vanilla-1)): GAMMA ~50 fps GPU-bound, GPU ~19-20 ms of which SSFX combine ~10.4 ms (ao 2.1, sss 2-2.7, il 1.9, ssr 1.5), sun ~4.7 ms; vanilla 164 fps / GPU 6 ms. Ablation GAMMA: AO off -2.3 ms, IL off -1.7, sun off -3.2, sunshafts off -1.0; AO/IL res and ssfx_sss 0 = noise. Tool: `r__gpu_timeline 1` + `gpu_timeline log`. Vector cvars: `ssfx_ao 2,0,0.5,1.5`.
 
 ## Tooling
 - CPU sampling without admin: `VSDiagnostics.exe start <id> /attach:<pid> /loadConfig:AgentConfigs\CpuUsageHigh.json` ... `stop <id> /output:x.diagsession` (VS Team Tools\DiagnosticsHub\Collector); the .diagsession is a zip with an .etl; `xperf -i x.etl -o dump.txt -symbols -a dumper -stacktimeshifting` with `_NT_SYMBOL_PATH` = exe folder. Dumps ~15 MB/s: delete after. CpuUsageLow (100 Hz) is too coarse for spikes.
@@ -26,7 +27,7 @@ Per-fix status and commits: `fixes.md`. Open ideas from the last profiling run: 
 
 ## Profile facts
 - CLevel::OnRender ~63 % of main, FrameMove ~30 %. Main-thread Lua 6 % plain / 20 % GAMMA (mostly mod actor_on_update listeners; GAMMA has ~730, 564 = one closure per online anomaly in drx_da_main).
-- GAMMA FS init: directory enumeration through usvfs (7426 dirs in 11-21; 25.8 s on 11-29). Engine-fixable in part: fsgame.ltx makes Recurse scan each gamedata dir 2-4x (see STATE FS goal).
+- GAMMA FS init: directory enumeration through usvfs (7426 dirs in 11-21; 25.8 s on 11-29). Engine-fixable in part: fsgame.ltx makes Recurse scan each gamedata dir 2-4x (fixed by #904/#905).
 - GC: parallel LuaGC task runs ~5 full cycles/s; implicit GC steps on main ~5 % (GC pacing out of scope).
 - ~89 % of CXml::Load is DXML Lua.
 - wait_tasks = main waiting for the LuaGC step and the GameThread (ProcessStep 55-64 %, net_Update 20 %, A-Life 7-10 %).
@@ -53,16 +54,15 @@ Per-fix status and commits: `fixes.md`. Open ideas from the last profiling run: 
 - DX11 CTexture first bind of a new texture blocks main for the whole disk read. ref_shader::create builds the new shader before releasing the old (protects only shared textures).
 
 ## Code-read detail behind open candidate IDs (estimates, GAMMA)
-- A1 specific_character (xrServer_Objects_ALife_Monsters.cpp:352-392) per-index cache of SSpecificCharacterData*, lock needed ~1 s/new game.
 - T1 thunderbolt models shared per .dm name (dxThunderboltDescRender.cpp:9-21) ~0.55 s startup. P1i skip DLTX cache copy for one-shot inis (Xr_ini.cpp:562/566) <=0.2 s. I1 DLTX EvaluateSection/InsertIntoDATA copies -> moves. H1 TestDX11Present without window/swapchain ~0.2 s plain.
 - D1 findElement/checkElement getElement twice per element (~110 map_spots queries) ~0.7-1 s per pass; D2 slaxml.script:76 gsub backtracks ~1 s startup; D3 slaxml:70-72 closure per attribute 0.3-0.5 s.
-- S1 FS_file_list_ex rescan of $game_scripts$ each load (axr_main:309, LocatorAPI.cpp:603-615) ~0.5 s/load; S2 3 binary searches per Lua ini read -> per-thread last-section cache ~0.3 s/load; S3 luabind is_class_object pushes "__luabind_class" per argument check (object_rep.hpp:118).
+- S1 FS_file_list_ex rescan of $game_scripts$ each load (axr_main:309, LocatorAPI.cpp:603-615) ~0.5 s/load; S2 3 binary searches per Lua ini read -> per-thread last-section cache ~0.3 s/load; LB1 luabind is_class_object pushes "__luabind_class" per argument check (object_rep.hpp:118).
 - GC1 GC stopped during script init then one collect 0.5-0.8 s/load; GC2 net_Stop double collect_all_garbage 0.3 s (both behaviour changes).
 - E2 CSoundCollection ctor tries suffixes 0..63 -> one lower_bound range scan. SV1 full $game_saves$ rescan after every save (console_commands.cpp:1213).
 - IG1 ImGui renders empty draw data every frame (imgui_base.cpp:184-187). WM1 wallmark VPack O(n^2) dedup (xrCDB_Collector.cpp:9-17) ~10 ms of an explosion frame. SM1 str_container::dock per frame (callers: perf-ideas F2).
 - AI1 synchronize_location for offline objects off the AI mesh (alife_dynamic_object.cpp:102-104) -> early return; AI2 guess_vertex_id 81 lower_bounds (level_graph.cpp:422-427); AI3 Vision::o_trace q_ray when vis is already below threshold (Feel_Vision.cpp:267-298); AI5 try_switch_online smart_cast RTTI. alife.ltx process_time is compared in the wrong unit -> switch pass has no time limit (behaviour change, overlaps #856/#857).
 - SN1 sound refill size follows the last started target (SoundRender_TargetA.cpp); SN2 6 uncached alSource calls per target per frame; RP1 _RayPick dynamic q_ray uses full range after a static hit + heap vector per call (xr_area_raypick.cpp:170).
-- Other open stutters: shader compile on the prefetch thread with main blocked 57-72 ms (cold cache only); Lua shader scripts (models_*.s) 32-67 ms on first use; `CTexture::apply_load` loads a UI texture synchronously at first draw (~90 ms); mod polling via level.add_call -> CPHScriptCondition (dynamic_news_manager 30 ms once per session; user: ignore).
+- Other open stutters: Lua shader scripts (models_*.s) 32-67 ms on first use; `CTexture::apply_load` loads a UI texture synchronously at first draw (~90 ms); mod polling via level.add_call -> CPHScriptCondition (dynamic_news_manager 30 ms once per session; user: ignore).
 
 ## Stability candidates (C3/C4/C6 detail in logging.md)
 - PS3 NaN positions: box collider walks the whole tree, no NaN guard in force_set_position / set_actor_position / set_npc_position (xrCDB_box.cpp:121-130). PS4 GetMaterialIdx returns size() on a miss, unchecked in release (GameMtlLib.h:351-362).

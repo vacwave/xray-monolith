@@ -1,5 +1,5 @@
 # dev-mt-trace (trace-only MCP fork)
-- Folder `D:\projects\xray-monolith-mcp\dev-mt-trace`, branch `dev-mt-trace` (local, not pushed) = trace MCP 9082040ef on upstream/dev-mt (c61f18ba6 merged 11-30, all former cherries included). Notes live here, not there.
+- Folder `D:\projects\xray-monolith-mcp\dev-mt-trace`, branch `dev-mt-trace` (local, not pushed) = trace MCP 9082040ef on upstream/dev-mt (upstream/dev-mt cf87906e7 merged 12-03 + dev cherries #918/#919/#920). Notes live here, not there.
 - Purpose: the user plays normally (visible, sound, own options/saves, no cheats); the coordinator launches/attaches and reads perf / Lua profile / log / crash.
 - Engine kept: mcp_server (ping, engine.info, heartbeat, log.tail, console.exec, crash event, no-dialog crash paths), lua.exec, mcp_perf + phase marks, pcall timing hook, Lua profiler + lj_profile gate, events level_loaded/unloaded, game_saved/loaded, script_error. Everything else dropped (input, nav, world, state, ui, tasks, combat, screenshots, time, cheats, -appdata, options redirect, silent window).
 - perf: perf.start 0.1..3600 s; perf.stop (ends now, returns report); report adds fps_avg, fps_1pct_low / fps_01pct_low (1000 / mean ms of slowest 1 % / 0.1 % frames), frame_ms.p99_9, stopped_by; cap 2M frames/window.

@@ -1,4 +1,4 @@
-﻿# GAMMA (MO2) launching and differences
+# GAMMA (MO2) launching and differences
 ## Installs
 - No-arg game_launch = `C:\AnomalyMO2` (testers' MO2: gamePath `C:\Anomaly`, profile `Default`, mods Zone Chronicles (`zc_core`) + MCM (`ui_mcm`)). It uses the vanilla slots/cap/appdata, so its saves sit next to plain-vanilla saves of that slot.
 - `C:\GAMMA` is only the MO2 folder (no fsgame.ltx, no bin): gamePath `C:\Anomaly`; mods are loose dirs `C:\GAMMA\mods\<name>\gamedata` overlaid by usvfs; profile `G.A.M.M.A` (`modlist.txt`), overwrite `C:\GAMMA\overwrite`. Active-mod count = `+` lines minus `_separator`.
@@ -16,7 +16,6 @@
 ## Mod differences
 - Mute: `zzz_player_injuries` applies `sound/general/master_volume` from axr_options on every actor_on_first_update; launch writes 0 into the slot's axr_options copy, so it stays muted. Vanilla only uses the cvar.
 - GAMMA's TutorialMonitor keeps tutorial_sleep active all the time; SL_LOAD only stops a tutorial when the actor is dead.
-- ~17 non-fatal script load errors come from the mod list itself (a_faction_prices, mags_patches, zz_ui_inventory_better_stats_bars, zzz_mspizza_godis_zoomcalc, Idiots mod `illish.*` modules missing). Ignore.
 - Stalker kit 29 items / 5000 RU without a pistol; Fanatic's task is esc_2_12_stalker_fanat_task_3. Dialog/phrase ids match vanilla, texts differ.
 - Sidorovich's door: GAMMA (327 Semi Radiant AI) locks it when the actor is enemy to stalkers or during trader sleep hours (MCM, default off).
 - `Reload Unjam Same Key Fix` keeps reload on kR; behaves like vanilla.
@@ -28,5 +27,7 @@
 ## Model prefetch
 - Meatchunk's prefetcher (both variants in `C:\GAMMA\mods`, disabled) is stale for current GAMMA (fatal "Can't open section 'wpn_abakan_camo'"): don't enable.
 - Our script mod `C:\GAMMA\mods\zz_mcp_model_prefetch` (disabled; enable with `+zz_mcp_model_prefetch` in modlist.txt): on actor_on_first_update prefetches the config `visual` of weapon/item/artefact/monster classes (minus HUD `item_visual`) + all `meshes\actors\*.ogf`, in 100 ms os.clock slices; ~5400 models in ~49 s, logs `[zz_prefetch] done`. Weapons come from configs only (weapon folders hold junk OGFs that fatal); GAMMA stalker visuals come mostly from Dux's kit, not character_desc.
-- Cost: VRAM 5.1 -> 7.9 GB, private RAM 7.75 -> 12.4 GB (with the compressor). The engine's own [prefetch] = 1.1 s / 56 MB; `-prefetch_sounds` = 36751 sources in 2.6 s.
-- Mod scripts that force NPC weapon HUD model loads: `hidebone_grot_silencer.bind` (set_bone_visible hud=true every update), hide_grip_gl.script (perfwork.md).
+- Cost: VRAM 5.1 -> 7.9 GB, private RAM 7.75 -> 12.4 GB. The engine's own [prefetch] = 1.1 s / 56 MB; `-prefetch_sounds` = 36751 sources in 2.6 s.
+- Mod scripts that touch NPC weapon HUD bones (`hidebone_grot_silencer.bind`, hide_grip_gl.script) no longer load HUD models since #919.
+- C:\GAMMA\overwrite\commandline.txt is appended to every MO2 launch (engine reads <app>\..\commandline.txt via usvfs; xrCore.cpp ~105): had -smap2048 -dbg -prefetch_sounds, so every GAMMA run was -dbg regardless of game_launch(debug=False). -dbg removed by user OK 12-03 (file now -smap2048, -prefetch_sounds). Check it before any GAMMA A/B.
+- Baseline GAMMA script errors (stock modlist, also in the user's own play; ignore in playtests, 4 per load): a_faction_prices (G.A.M.M.A. UI) needs faction_stocks (no mod has it); mags_patches (UDP-9 Carbine) needs magazine_binder (Mags Redux mods not enabled); zz_ui_inventory_better_stats_bars (G.A.M.M.A. Keybinds fixes) needs better_stats_bars_mcm (Better Stats Bar - Demonized disabled); zzz_mspizza_godis_zoomcalc (3DSS) has a C `/* */` comment at line 113 = Lua syntax error. All four just fail to load; nothing else uses them.

@@ -1,4 +1,4 @@
-﻿# Upstream (themrdemonized/xray-monolith): maintainer profile
+# Upstream (themrdemonized/xray-monolith): maintainer profile
 Read-only for us: never comment on, open or touch PRs/issues there (the user opens PRs).
 
 ## Rules
@@ -21,6 +21,6 @@ Read-only for us: never comment on, open or touch PRs/issues there (the user ope
 - One PR per area (~50-300 lines), one commit per fix so one can be reverted; body: per-fix what / why / before-after / method / behaviour check. Keep threading, architecture and mod-visible changes out; axr_main fixes get their own PR.
 
 ## Our record
-- 24 PRs merged (2 open), nothing reverted for good since #822 (redone as #827). Merged include #887-#893, #899/#900, #901, #903 (S1f NPC spawn stutter, dev, 11-29), #904 / #905 (FS init startup, 11-30).
+- 28 PRs merged (open: #925 cursor size + hi-res cursor textures, dev, 12-05; +#918/#919 dev, #922/#923 dev-mt on 12-03), nothing reverted for good since #822 (redone as #827). Merged include #887-#893, #899/#900, #901, #903 (S1f NPC spawn stutter, dev, 11-29), #904 / #905 (FS init startup, 11-30).
 - #856 / #857 A-Life scheduled_time_limit: merged upstream (12-02). Values set by perfmod (gamma.md).
 - Upstream areas that overlap our open fix ideas: #800 oneTBB scheduler, #567 / #577 grass instancing.

@@ -1,10 +1,10 @@
 # MAP
 ## Work in progress / project
 - Goal queue, current state → `STATE.md`
-- Fixes register (in upstream / open PR / dropped in the 11-28 rebase with commit and re-apply status; never-again list) → backup `perf-baseline\old-fixes-2026-11-28.bundle` → `fixes.md`
-- Open perf ideas (F/S/L/M ids, spawn hitch findings, spawn diag branch) → data `perf-baseline\gamma-2026-11-28\` → `perf-ideas.md`
-- Perf method (benchmark protocol, tooling, profile facts, code gotchas, open candidate detail, stability candidates PS3/PS4/SE1-SE10, rejected list) → `perfwork.md`
-- Upstream maintainer profile (PR rules, what gets merged/rejected, bucketing, our open PRs) → themrdemonized/xray-monolith → `upstream.md`
+- Fixes register (merged upstream, local-only candidates, dropped in the 11-28 rebase with hashes, never-again list) → refs/keep/*, `perf-baseline\old-fixes-2026-11-28.bundle` → `fixes.md`
+- Open perf ideas (F/S/SV/LT/D/M/G ids: frame, spawn and save stutter, loading, memory, GPU 4K) → data `perf-baseline\` → `perf-ideas.md`
+- Perf method (benchmark protocol + baselines, tooling, profile facts, code gotchas, open candidate detail, stability candidates PS3/PS4/SE1-SE10, rejected list) → `perfwork.md`
+- Upstream maintainer profile (PR rules, what gets merged/rejected, bucketing, our PR record) → themrdemonized/xray-monolith → `upstream.md`
 - Trace-only fork dev-mt-trace (user-facing perf/Lua-profile/log/crash MCP) → D:\projects\xray-monolith-mcp\dev-mt-trace → `trace.md`
 - Build, output, deploy, gamedata packing → `src/Common.props`, `engine-vs2026.sln`, `compressor/` → `build.md`
 
@@ -13,9 +13,10 @@
 - Console, logging, crash handler/minidumps, MCP no-dialog crash paths, crash candidates C3 C4 C6, LR1, crash-fix workflow → `xrEngine/XR_IOConsole.cpp`, `xrCore/log.cpp`, `xrCore/xrDebugNew.cpp` → `logging.md`
 - Lua scripting from C++ → `xrServerEntities/script_engine.*`, `script_process.cpp`, `xrGame/console_commands.cpp` (CCC_ScriptCommand) → `scripting.md`
 - XML loading (CXml / TinyXML, DXML callback, CXML_IdToIndex id tables, string table) → `xrXMLParser/xrXMLParser.cpp`, `xrGame/ScriptXMLInit.cpp` (XMLLuaCallback), `xrServerEntities/xml_str_id_loader.h`, `xrGame/string_table.cpp`, `gamedata/scripts/dxml_core.script` → `perfwork.md` (profile facts, code gotchas)
+- Our addon fix mod "Addon Fixes" (addonfix_* per-addon patches: perf + crash fixes; not GAMMA-specific; disabled in profile) → `C:\GAMMA\mods\Addon Fixes` → `addonfixes.md`
 - GAMMA via MO2 (supervisor MO2 launch `mo2_run`/`spawn_outside_job`, usvfs, job breakaway, concurrent-launch crash, write locations, mute via options, mod differences, RAM/VRAM, model prefetch mod) → `C:\GAMMA` (MO2), `C:\Anomaly`, `mcp/anomaly_mcp.py` → `gamma.md`
 
-- Time skips, belt artefact tick, Safe Time Skip mod -> `xrGame/Actor.cpp` (UpdateArtefactsOnBeltAndOutfit), `EntityCondition.cpp` -> `timeskip.md`
+- Time skips, belt artefact tick (fixed upstream #915), Safe Time Skip mod, other fps-dependent code -> `xrGame/Actor.cpp`, `EntityCondition.cpp` -> `timeskip.md`
 
 ## MCP layer (engine side)
 - MCP architecture/protocol → `mcp/` (supervisor, Python), engine IPC server `src/xrEngine/mcp_server.*`, xrGame methods `src/xrGame/mcp_lua.cpp` (lua.exec) → `mcp.md`
